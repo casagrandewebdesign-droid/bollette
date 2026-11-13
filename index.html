@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bollette">
+<meta name="theme-color" content="#14243d">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<title>Bollette</title>
+<style>
+:root{
+  --bg:#f2f2ee; --card:#ffffff; --ink:#151b24; --muted:#6c7480; --line:#e4e3dd;
+  --brand:#1f4e8c; --brand-ink:#ffffff; --accent:#ffd166;
+  --pos:#16855f; --neg:#c2412d; --warn:#c98a10;
+  --r:18px; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.05);
+  --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0d1117;--card:#161d27;--ink:#eef1f5;--muted:#8d96a3;--line:#252f3c;--brand:#4b86d4;--shadow:none}
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+body{padding:calc(var(--safe-t) + 8px) 16px calc(var(--safe-b) + 96px);min-height:100vh;max-width:640px;margin:0 auto}
+h1{font-size:28px;letter-spacing:-.02em;margin:8px 0 14px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:22px 4px 8px;font-weight:600}
+.num{font-variant-numeric:tabular-nums}
+.card{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:var(--shadow)}
+.hero{background:var(--brand);color:var(--brand-ink);border-radius:24px;padding:20px;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;background:var(--accent);opacity:.2}
+.hero .lbl{opacity:.75;font-size:13px}
+.hero .big{font-size:36px;font-weight:700;letter-spacing:-.02em;margin:2px 0 12px}
+.hero .row{display:flex;gap:22px;font-size:14px}
+.hero .row b{display:block;font-size:17px}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;border-radius:8px;background:var(--brand)}
+.bud{padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.bud:last-child{border:0}
+.bud .top{display:flex;justify-content:space-between;font-size:15px;gap:8px}
+.bud .sub{font-size:12px;color:var(--muted);margin-top:4px;display:flex;justify-content:space-between}
+.list .it{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list .it:last-child{border:0}
+.ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:var(--bg);flex:none}
+.it .mid{flex:1;min-width:0}
+.it .t{font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .s{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.it .a{font-weight:650;text-align:right;flex:none}
+.it .a small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.flag{font-size:11px;background:#fbe9c6;color:#7a5306;padding:1px 6px;border-radius:6px}
+.empty{color:var(--muted);text-align:center;padding:24px 0}
+nav{position:fixed;left:0;right:0;bottom:0;background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 8px calc(var(--safe-b) + 6px);z-index:5}
+nav button{background:none;border:0;color:var(--muted);font-size:11px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 10px;font-weight:550;cursor:pointer}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--brand)}
+.fab{position:fixed;right:18px;bottom:calc(var(--safe-b) + 78px);width:60px;height:60px;border-radius:20px;background:var(--brand);color:#fff;border:0;font-size:32px;box-shadow:0 8px 24px rgba(31,78,140,.35);z-index:6;cursor:pointer}
+.monthsw{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.monthsw button{background:var(--card);border:0;width:38px;height:38px;border-radius:12px;font-size:18px;color:var(--ink);box-shadow:var(--shadow);cursor:pointer}
+.monthsw button:disabled{opacity:.35}
+.monthsw span{font-weight:650;font-size:17px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:7px 12px;font-size:14px;color:var(--ink);cursor:pointer}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.totline{display:flex;justify-content:space-between;align-items:baseline;margin:0 4px 8px;color:var(--muted);font-size:14px}
+.totline b{color:var(--ink);font-size:18px}
+/* tabella storico */
+.tblwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -4px;padding:0 4px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:600}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--card)}
+tr.tot td{font-weight:700;border-bottom:0}
+td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
+.chart{display:flex;align-items:flex-end;gap:10px;height:190px;padding-top:6px}
+.col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;cursor:pointer}
+.stack{width:100%;max-width:46px;display:flex;flex-direction:column-reverse;border-radius:8px;overflow:hidden}
+.stack i{display:block;width:100%}
+.stack i+i{border-bottom:1px solid var(--card)}
+.col .v{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.col .y{font-size:12px;font-weight:600}
+.col.on .y{color:var(--brand)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;font-size:12px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:10px;height:10px;border-radius:3px;display:block}
+/* Sheet */
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:.2s;z-index:10}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:640px;margin:0 auto;background:var(--bg);border-radius:24px 24px 0 0;padding:10px 16px calc(var(--safe-b) + 16px);transform:translateY(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);z-index:11;max-height:92vh;overflow:auto}
+.open .sheet-bg{opacity:1;pointer-events:auto}.open .sheet{transform:none}
+.grab{width:40px;height:5px;border-radius:5px;background:var(--line);margin:0 auto 12px}
+.amount{display:flex;align-items:baseline;justify-content:center;gap:6px;margin:10px 0 6px}
+.amount span{font-size:28px;color:var(--muted)}
+.amount input{font-size:48px;font-weight:700;border:0;background:none;color:var(--ink);width:70%;text-align:center;outline:none;font-variant-numeric:tabular-nums}
+.field{background:var(--card);border-radius:14px;padding:4px 14px;margin-top:8px;display:flex;align-items:center;gap:10px;box-shadow:var(--shadow)}
+.field label{font-size:13px;color:var(--muted);width:96px;flex:none}
+.field input,.field select{flex:1;border:0;background:none;font-size:16px;padding:11px 0;color:var(--ink);outline:none;font-family:inherit;min-width:0}
+.field .mini{border:0;background:var(--bg);color:var(--ink);border-radius:8px;padding:5px 8px;font-size:12px;cursor:pointer;flex:none}
+.btn{width:100%;margin-top:14px;border:0;border-radius:16px;padding:15px;font-size:17px;font-weight:650;background:var(--brand);color:#fff;cursor:pointer}
+.btn.ghost{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.btn.danger{background:none;color:var(--neg)}
+.btn.ok{background:var(--pos)}
+.toast{position:fixed;left:50%;top:calc(var(--safe-t) + 12px);transform:translate(-50%,-80px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;transition:.25s;z-index:20;max-width:90%}
+.toast.show{transform:translate(-50%,0)}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:8px;background:var(--line);color:var(--muted)}
+.demo{background:#e3ecfa;color:#1d3d6b;border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:10px}
+@media (prefers-color-scheme:dark){.demo{background:#1c2a40;color:#b9cdee}}
+.view{display:none}.view.on{display:block;animation:fade .2s}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+.sync{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+.kv .it{cursor:default}
+.kv .it .v{text-align:right;max-width:62%;word-break:break-word}
+</style>
+</head>
+<body>
+
+<div id="demoBanner" class="demo" hidden>Anteprima con i dati del tuo foglio al 13/11/2026. Per aggiungere bollette e salvarle sul foglio collega il motore da <b>Impostazioni</b>.</div>
+
+<!-- HOME: riepilogo dell'anno -->
+<section class="view on" id="v-home">
+  <h1>Bollette</h1>
+  <div class="monthsw"><button id="yPrev" aria-label="Anno precedente">‹</button><span id="yLbl" class="num"></span><button id="yNext" aria-label="Anno successivo">›</button></div>
+  <div class="hero">
+    <div class="lbl" id="hLbl">Spese per bollette</div>
+    <div class="big num" id="hTot">—</div>
+    <div class="row">
+      <div><span class="lbl">Media al mese</span><b class="num" id="hMese">—</b></div>
+      <div><span class="lbl" id="hVsLbl">Rispetto all'anno prima</span><b class="num" id="hVs">—</b></div>
+      <div><span class="lbl">Bollette</span><b class="num" id="hN">—</b></div>
+    </div>
+  </div>
+  <h2>Per servizio</h2>
+  <div class="card" id="servList"></div>
+  <div id="checkWrap" hidden>
+    <h2>Senza data di pagamento</h2>
+    <div class="card list" id="checkList"></div>
+  </div>
+  <h2>Ultime bollette</h2>
+  <div class="card list" id="lastList"></div>
+  <div class="sync" id="syncInfo"></div>
+</section>
+
+<!-- BOLLETTE: elenco filtrabile -->
+<section class="view" id="v-list">
+  <h1>Elenco</h1>
+  <div class="monthsw"><button id="lPrev" aria-label="Anno precedente">‹</button><span id="lLbl" class="num"></span><button id="lNext" aria-label="Anno successivo">›</button></div>
+  <div class="chips" id="lChips"></div>
+  <div class="totline"><span id="lCount"></span><b class="num" id="lTot"></b></div>
+  <div class="card list" id="billList"></div>
+</section>
+
+<!-- STORICO: tutti gli anni -->
+<section class="view" id="v-sto">
+  <h1>Storico</h1>
+  <div class="card">
+    <div class="chart" id="chart"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <h2>Spese annuali per servizio</h2>
+  <div class="card tblwrap"><table id="matrix"></table></div>
+  <h2>Consumi fatturati</h2>
+  <div class="card tblwrap"><table id="consumi"></table></div>
+  <p class="sync">Ogni bolletta conta nell'anno indicato nella colonna "Anno" del foglio, come nel tuo Riepilogo.</p>
+</section>
+
+<!-- IMPOSTAZIONI -->
+<section class="view" id="v-set">
+  <h1>Impostazioni</h1>
+  <h2>Collegamento al motore</h2>
+  <div class="field"><label>URL motore</label><input id="cfgUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off"></div>
+  <div class="field"><label>Token</label><input id="cfgTok" type="password" placeholder="token segreto" autocomplete="off" autocapitalize="off"></div>
+  <button class="btn" id="cfgSave">Salva e collega</button>
+  <button class="btn ghost" id="cfgDemo">Usa l'anteprima</button>
+  <p class="sync">I dati vivono nella tab "Generale" del tuo foglio "Bollette" su Google Drive.</p>
+</section>
+
+<button class="fab" id="fab" aria-label="Nuova bolletta">+</button>
+
+<nav>
+  <button data-v="home" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+  <button data-v="list"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h10a1 1 0 0 1 1 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 0 1 1-1zM9 8h6M9 12h6"/></svg>Elenco</button>
+  <button data-v="sto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Storico</button>
+  <button data-v="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Impostazioni</button>
+</nav>
+
+<datalist id="dlFonti"></datalist>
+<datalist id="dlMod"></datalist>
+
+<!-- SHEET: nuova / modifica bolletta -->
+<div id="sheetAdd">
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div style="text-align:center;font-weight:650" id="fTitle">Nuova bolletta</div>
+    <div class="amount"><span>€</span><input id="fImp" inputmode="decimal" placeholder="0,00"></div>
+    <div class="chips" id="fServ" style="justify-content:center"></div>
+    <div class="field"><label>Fornitore</label><input id="fFonte" list="dlFonti" placeholder="es. Eni Plenitude - Luce"></div>
+    <div class="field"><label>Causale</label><input id="fCaus" placeholder="es. Bolletta luce 1 Ott - 30 Nov"></div>
+    <div class="field"><label>Scadenza</label><input id="fScad" type="date"></div>
+    <div class="field"><label>Pagata il</label><input id="fPag" type="date"><button class="mini" type="button" id="fPagOggi">Oggi</button></div>
+    <div class="field"><label>Modalità</label><input id="fMod" list="dlMod" placeholder="es. Hype"></div>
+    <div class="field"><label>N. pratica</label><input id="fNum" placeholder="facoltativo" autocapitalize="off"></div>
+    <div class="field"><label>Consumo</label><input id="fDet" placeholder="es. 320 kWh · 25 smc"></div>
+    <div class="field"><label>Anno</label><input id="fAnno" inputmode="numeric" placeholder="dalla scadenza"></div>
+    <button class="btn" id="fSave">Salva</button>
+  </div>
+</div>
+
+<!-- SHEET: dettaglio bolletta -->
+<div id="sheetDet">
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div id="detBody"></div>
+    <button class="btn ok" id="detPaid">Segna pagata oggi</button>
+    <button class="btn ghost" id="detEdit">Modifica</button>
+    <button class="btn danger" id="detDel">Elimina bolletta</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================== Stato & config ================== */
+const LS = {
+  get:(k,d)=>{try{const v=localStorage.getItem('bol_'+k);return v?JSON.parse(v):d}catch(e){return d}},
+  set:(k,v)=>{try{localStorage.setItem('bol_'+k,JSON.stringify(v))}catch(e){}}
+};
+const SNAP = [];
+const S = { cfg: LS.get('cfg',{url:'',token:''}), list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), serv:'', edit:null, det:null };
+const DEMO = () => !S.cfg.url || !S.cfg.token;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur = (n,dec=2)=> (n<0?'−':'')+'€ '+Math.abs(n||0).toLocaleString('it-IT',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+const eur0 = n => eur(n,0);
+const parseNum = s => { s=String(s||'').trim().replace(/[\s€]/g,''); if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.'); return parseFloat(s)||0; };
+const pct = n => (n>0?'+':n<0?'−':'')+Math.abs(Math.round(n)).toLocaleString('it-IT')+'%';
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+const fd = (iso,opt={day:'2-digit',month:'2-digit',year:'numeric'}) => iso? new Date(iso+'T12:00').toLocaleDateString('it-IT',opt) : '—';
+const when = b => b.scadenza || b.pagata || (b.anno+'-01-01');
+
+const SERV = {
+  'Luce':{ic:'💡',c:'#e9b308'}, 'GAS':{ic:'🔥',c:'#e8590c'}, 'Riscaldamento':{ic:'♨️',c:'#c2412d'},
+  'Condominio':{ic:'🏢',c:'#5b6fb5'}, 'Connessione':{ic:'📶',c:'#1f9bb5'}, 'Rifiuti':{ic:'🗑️',c:'#3f8f4f'},
+  'Acqua':{ic:'💧',c:'#3a86ff'}, 'Telefono':{ic:'📱',c:'#8e5bb5'}
+};
+const EXTRA = ['#8d6e63','#9c6ade','#00897b','#ad1457'];
+const sInfo = s => SERV[s] || {ic:'🧾', c: EXTRA[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%EXTRA.length]};
+// bolletta senza data di pagamento che non è in addebito diretto
+const daControllare = b => !b.pagata && b.importo>0 && !/conto corrente|rid|sdd|addebito/i.test(b.modalita);
+
+/* ================== API ================== */
+async function api(action, params={}, body=null){
+  if (DEMO()) return demoApi(action, body);
+  const u = new URL(S.cfg.url);
+  if (!body){
+    u.searchParams.set('action',action); u.searchParams.set('token',S.cfg.token);
+    Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));
+    const r = await fetch(u); const j = await r.json();
+    if(!j.ok) throw new Error(j.error); return j.data;
+  }
+  // POST "semplice" (text/plain) → niente preflight CORS con Apps Script
+  const r = await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:S.cfg.token,data:body})});
+  const j = await r.json(); if(!j.ok) throw new Error(j.error); return j.data;
+}
+
+/* modalità anteprima: lavora su una copia in memoria dei dati del foglio */
+let demoList = SNAP.map(x=>({...x}));
+function demoApi(action, body){
+  if(action==='addBolletta'){ demoList.forEach(x=>x.row++); demoList.unshift({...body,row:2,anno:Number(body.anno)||Number((body.scadenza||today()).slice(0,4))}); }
+  if(action==='updateBolletta'){ const i=demoList.findIndex(x=>x.row===body.row); if(i>=0) demoList[i]={...body.bolletta,row:body.row,anno:Number(body.bolletta.anno)||Number((body.bolletta.scadenza||today()).slice(0,4))}; }
+  if(action==='deleteBolletta'){ demoList=demoList.filter(x=>x.row!==body.row); demoList.forEach(x=>{ if(x.row>body.row) x.row--; }); }
+  return Promise.resolve(demoList.map(x=>({...x})));
+}
+
+async function flushQueue(){
+  if (DEMO() || !S.queue.length) return;
+  const rest=[];
+  for (const b of S.queue){ try{ S.list = await api('addBolletta',{},b) }catch(e){ rest.push(b) } }
+  S.queue=rest; LS.set('queue',rest);
+}
+
+/* ================== Caricamento ================== */
+async function load(){
+  $('demoBanner').hidden = !DEMO();
+  if(DEMO() && !SNAP.length) $('demoBanner').innerHTML='Nessun motore collegato. Vai in <b>Impostazioni</b> e inserisci URL e token per caricare le bollette dal tuo foglio.';
+  const key='list_'+(DEMO()?'demo':'live');
+  const cached = DEMO()? null : LS.get(key);
+  if (cached){ setList(cached); }
+  try{
+    await flushQueue();
+    setList(await api('bollette'));
+    if(!DEMO()) LS.set(key,S.list);
+    $('syncInfo').textContent = DEMO()? (SNAP.length?'Anteprima · '+S.list.length+' bollette dal foglio':'')
+      : 'Aggiornato alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) + (S.queue.length?` · ${S.queue.length} in attesa di invio`:'');
+  }catch(e){
+    if(!S.list.length) setList(SNAP);
+    $('syncInfo').textContent = 'Offline o motore non raggiungibile: '+e.message;
+  }
+}
+function setList(list){
+  S.list = (list||[]).slice().sort((a,b)=> when(a)<when(b)?1:when(a)>when(b)?-1:b.row-a.row);
+  const ys = years();
+  if(S.anno==null || !ys.includes(S.anno)) S.anno = ys[ys.length-1] ?? new Date().getFullYear();
+  if(S.lAnno==null || !ys.includes(S.lAnno)) S.lAnno = S.anno;
+  fillLists(); renderAll();
+}
+const years = () => [...new Set(S.list.map(b=>b.anno).filter(Boolean))].sort((a,b)=>a-b);
+function services(){
+  const tot={}; S.list.forEach(b=>tot[b.servizio]=(tot[b.servizio]||0)+b.importo);
+  return Object.keys(tot).filter(Boolean).sort((a,b)=>tot[b]-tot[a]);
+}
+function totals(){ // {anno:{servizio:importo}}
+  const t={}; S.list.forEach(b=>{ (t[b.anno] ||= {}); t[b.anno][b.servizio]=(t[b.anno][b.servizio]||0)+b.importo; }); return t;
+}
+const sum = o => Object.values(o||{}).reduce((s,v)=>s+v,0);
+
+/* ================== Render ================== */
+function renderAll(){ renderHome(); renderList(); renderStorico(); }
+
+function renderHome(){
+  const ys=years(), a=S.anno, T=totals(), cur=T[a]||{}, prev=T[a-1];
+  $('yLbl').textContent=a; $('yPrev').disabled = !ys.length || a<=ys[0]; $('yNext').disabled = !ys.length || a>=ys[ys.length-1];
+  const tot=sum(cur), n=S.list.filter(b=>b.anno===a).length;
+  $('hLbl').textContent='Spese per bollette '+a;
+  $('hTot').textContent=eur(tot);
+  $('hMese').textContent=eur0(tot/12);
+  $('hN').textContent=n;
+  $('hVsLbl').textContent='Rispetto al '+(a-1);
+  $('hVs').textContent = prev? pct((tot-sum(prev))/sum(prev)*100) : '—';
+  const rows = Object.entries(cur).sort((x,y)=>y[1]-x[1]);
+  const max = Math.max(...rows.map(r=>r[1]),1);
+  $('servList').innerHTML = rows.map(([s,v])=>{
+    const p = prev && prev[s] ? (v-prev[s])/prev[s]*100 : null, cnt=S.list.filter(b=>b.anno===a&&b.servizio===s).length;
+    return `<div class="bud" data-serv="${esc(s)}"><div class="top"><span>${sInfo(s).ic} ${esc(s)}</span><span class="num"><b>${eur(v)}</b></span></div>
+      <div class="bar"><i style="width:${v/max*100}%;background:${sInfo(s).c}"></i></div>
+      <div class="sub"><span>${Math.round(v/tot*100)}% del totale · ${cnt} ${cnt===1?'pagamento':'pagamenti'}</span>${p==null?'':`<span class="${p>0?'neg':'pos'}">${pct(p)} vs ${a-1}</span>`}</div></div>`;
+  }).join('') || '<div class="empty">Nessuna bolletta in questo anno</div>';
+  const chk = S.list.filter(daControllare);
+  $('checkWrap').hidden = !chk.length;
+  $('checkList').innerHTML = billRows(chk);
+  $('lastList').innerHTML = billRows(S.list.slice(0,6)) || '<div class="empty">Ancora nessuna bolletta</div>';
+}
+
+function billRows(list){
+  return (list||[]).map(b=>`<div class="it" data-row="${b.row}">
+    <div class="ic">${sInfo(b.servizio).ic}</div>
+    <div class="mid"><div class="t">${esc(b.fonte||b.servizio)}</div>
+    <div class="s">${esc(b.causale && b.causale!==b.fonte ? b.causale : b.servizio)}</div></div>
+    <div class="a num">${eur(b.importo)}<small>${b.scadenza?'scad. '+fd(b.scadenza,{day:'numeric',month:'short',year:'2-digit'}):'senza scadenza'}${daControllare(b)?' · <span class="flag">da pagare?</span>':''}</small></div></div>`).join('');
+}
+
+function renderList(){
+  const ys=years(), a=S.lAnno;
+  $('lLbl').textContent=a; $('lPrev').disabled = !ys.length || a<=ys[0]; $('lNext').disabled = !ys.length || a>=ys[ys.length-1];
+  const inYear=S.list.filter(b=>b.anno===a);
+  const servs=[...new Set(inYear.map(b=>b.servizio))].sort();
+  if(S.lServ && !servs.includes(S.lServ)) S.lServ='';
+  $('lChips').innerHTML = `<button class="chip ${!S.lServ?'on':''}" data-ls="">Tutti</button>`+servs.map(s=>`<button class="chip ${s===S.lServ?'on':''}" data-ls="${esc(s)}">${sInfo(s).ic} ${esc(s)}</button>`).join('');
+  const l=inYear.filter(b=>!S.lServ||b.servizio===S.lServ);
+  $('lCount').textContent = l.length+(l.length===1?' bolletta':' bollette');
+  $('lTot').textContent = eur(l.reduce((s,b)=>s+b.importo,0));
+  $('billList').innerHTML = billRows(l) || '<div class="empty">Nessuna bolletta</div>';
+}
+
+function consumo(b){
+  const m=String(b.dettagli||'').match(/(-?[\d.,]+)\s*(kwh|smc)/i); if(!m) return null;
+  return {q:parseNum(m[1]), u:m[2].toLowerCase()==='kwh'?'kWh':'smc'};
+}
+
+function renderStorico(){
+  const ys=years(), T=totals(), sv=services();
+  const max=Math.max(...ys.map(y=>sum(T[y])),1);
+  $('chart').innerHTML = ys.map(y=>`<div class="col ${y===S.anno?'on':''}" data-year="${y}"><div class="v">${(sum(T[y])/1000).toLocaleString('it-IT',{maximumFractionDigits:1})}k</div>
+    <div class="stack" style="height:${sum(T[y])/max*78}%">${sv.filter(s=>T[y][s]).map(s=>`<i style="flex:${T[y][s]};background:${sInfo(s).c}" title="${esc(s)} ${eur(T[y][s])}"></i>`).join('')}</div>
+    <div class="y">${y}</div></div>`).join('');
+  $('chart').querySelectorAll('.stack').forEach(st=>st.style.display='flex');
+  $('legend').innerHTML = sv.map(s=>`<span><i style="background:${sInfo(s).c}"></i>${esc(s)}</span>`).join('');
+  // matrice servizi × anni
+  let h='<tr><th>Servizio</th>'+ys.map(y=>`<th>${y}</th>`).join('')+'<th>Media</th></tr>';
+  sv.forEach(s=>{
+    const vals=ys.map(y=>T[y][s]||0), active=vals.filter(v=>v);
+    h+=`<tr><td>${sInfo(s).ic} ${esc(s)}</td>`+vals.map(v=>`<td>${v?eur0(v):'—'}</td>`).join('')+`<td>${active.length?eur0(active.reduce((x,y)=>x+y,0)/active.length):'—'}</td></tr>`;
+  });
+  const tots=ys.map(y=>sum(T[y]));
+  h+='<tr class="tot"><td>Totale</td>'+tots.map((v,i)=>`<td>${eur0(v)}${i?`<small class="${v>tots[i-1]?'neg':'pos'}">${pct((v-tots[i-1])/tots[i-1]*100)}</small>`:''}</td>`).join('')+`<td>${eur0(tots.reduce((x,y)=>x+y,0)/(tots.length||1))}</td></tr>`;
+  $('matrix').innerHTML=h;
+  // consumi
+  const C={}; S.list.forEach(b=>{ const c=consumo(b); if(!c||c.q<=0) return; const k=c.u;
+    (C[k] ||= {}); (C[k][b.anno] ||= {q:0,e:0}); C[k][b.anno].q+=c.q; if(b.importo>0) C[k][b.anno].e+=b.importo; });
+  let c='<tr><th></th>'+ys.map(y=>`<th>${y}</th>`).join('')+'</tr>';
+  [['kWh','💡 Luce','€/kWh'],['smc','🔥 Gas','€/smc']].forEach(([u,lbl,unit])=>{ if(!C[u]) return;
+    c+=`<tr><td>${lbl}</td>`+ys.map(y=>{const v=C[u][y]; return `<td>${v?Math.round(v.q).toLocaleString('it-IT')+' '+u+(v.e?`<small>${(v.e/v.q).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})} ${unit}</small>`:''):'—'}</td>`}).join('')+'</tr>'; });
+  $('consumi').innerHTML = Object.keys(C).length? c : '<tr><td class="empty">Nessun consumo registrato (colonna Dettagli)</td></tr>';
+}
+
+/* ================== Form nuova / modifica ================== */
+function fillLists(){
+  const uniq = k => [...new Set(S.list.map(b=>b[k]).filter(Boolean))];
+  $('dlFonti').innerHTML = uniq('fonte').map(x=>`<option value="${esc(x)}">`).join('');
+  $('dlMod').innerHTML = uniq('modalita').map(x=>`<option value="${esc(x)}">`).join('');
+}
+function renderServChips(){
+  const sv=[...new Set([...services(),'Luce','GAS','Connessione','Condominio','Riscaldamento','Rifiuti'])];
+  $('fServ').innerHTML = sv.map(s=>`<button class="chip ${s===S.serv?'on':''}" data-fs="${esc(s)}">${sInfo(s).ic} ${esc(s)}</button>`).join('')+`<button class="chip" data-fs="+">＋ Altro</button>`;
+}
+function openSheet(id){ $(id).classList.add('open'); }
+function closeSheets(){ document.querySelectorAll('.open').forEach(e=>e.classList.remove('open')); }
+
+function openForm(b){
+  S.edit = b||null; S.serv = b?b.servizio:'';
+  $('fTitle').textContent = b?'Modifica bolletta':'Nuova bolletta';
+  $('fImp').value = b? String(b.importo).replace('.',','):'';
+  $('fFonte').value=b?.fonte||''; $('fCaus').value=b?.causale||''; $('fScad').value=b?.scadenza||'';
+  $('fPag').value=b?.pagata||''; $('fMod').value=b?.modalita||''; $('fNum').value=b?.numero||'';
+  $('fDet').value=b?.dettagli||''; $('fAnno').value=b?.anno||'';
+  renderServChips(); openSheet('sheetAdd'); if(!b) setTimeout(()=>$('fImp').focus(),250);
+}
+$('fab').onclick=()=>openForm(null);
+$('fServ').onclick=e=>{
+  const c=e.target.closest('[data-fs]'); if(!c) return;
+  let s=c.dataset.fs;
+  if(s==='+'){
+    const inp=document.createElement('input'); inp.className='chip'; inp.placeholder='Nome servizio'; inp.style.width='140px';
+    c.replaceWith(inp); inp.focus(); inp.onkeydown=ev=>{ if(ev.key==='Enter'){ S.serv=inp.value.trim(); renderServChips(); } }; inp.onblur=()=>{ if(inp.value.trim()){ S.serv=inp.value.trim(); renderServChips(); } }; return; }
+  S.serv=s; renderServChips();
+  // suggerisce fornitore e modalità usati l'ultima volta per quel servizio
+  const last=S.list.find(b=>b.servizio===s);
+  if(last && !S.edit){ if(!$('fFonte').value) $('fFonte').value=last.fonte; if(!$('fMod').value) $('fMod').value=last.modalita; }
+};
+$('fPagOggi').onclick=()=>{ $('fPag').value=today(); };
+$('fSave').onclick=async()=>{
+  const imp=parseNum($('fImp').value);
+  if(!imp && !S.edit){ toast('Inserisci un importo'); return; }
+  if(!S.serv){ toast('Scegli il servizio'); return; }
+  const scad=$('fScad').value;
+  const b={ fonte:$('fFonte').value.trim()||S.serv, numero:$('fNum').value.trim(), scadenza:scad, causale:$('fCaus').value.trim(),
+    importo:imp, pagata:$('fPag').value, modalita:$('fMod').value.trim(), dettagli:$('fDet').value.trim(),
+    anno: parseInt($('fAnno').value,10) || Number((scad||$('fPag').value||today()).slice(0,4)), servizio:S.serv };
+  const ed=S.edit; closeSheets();
+  try{
+    if(ed){ setList(await api('updateBolletta',{},{row:ed.row,match:matchOf(ed),bolletta:b})); toast('Aggiornata ✓'); }
+    else { setList(await api('addBolletta',{},b)); toast('Salvata ✓'); S.anno=b.anno; renderAll(); }
+    if(!DEMO()) LS.set('list_live',S.list);
+  }catch(e){
+    if(!ed && /fetch|network|Failed/i.test(e.message)){ S.queue.push(b); LS.set('queue',S.queue); toast('Offline: la invio appena torna la rete'); }
+    else toast('Errore: '+e.message);
+  }
+};
+const matchOf = b => ({fonte:b.fonte, importo:b.importo, scadenza:b.scadenza, numero:b.numero});
+
+/* dettaglio */
+document.addEventListener('click',e=>{
+  const row=e.target.closest('[data-row]');
+  if(row){ const b=S.list.find(x=>x.row===Number(row.dataset.row)); if(!b) return; S.det=b;
+    const c=consumo(b);
+    $('detBody').innerHTML=`<div style="text-align:center;margin:6px 0 14px"><div style="font-size:40px">${sInfo(b.servizio).ic}</div>
+      <div class="num" style="font-size:34px;font-weight:700">${eur(b.importo)}</div><div style="color:var(--muted)">${esc(b.fonte)}</div></div>
+      <div class="card list kv">
+        <div class="it"><div class="mid s">Servizio</div><div class="v">${esc(b.servizio)}</div></div>
+        ${b.causale?`<div class="it"><div class="mid s">Causale</div><div class="v">${esc(b.causale)}</div></div>`:''}
+        <div class="it"><div class="mid s">Scadenza</div><div class="v">${fd(b.scadenza)}</div></div>
+        <div class="it"><div class="mid s">Pagata il</div><div class="v">${b.pagata?fd(b.pagata):'<span class="flag">non indicata</span>'}</div></div>
+        <div class="it"><div class="mid s">Modalità</div><div class="v">${b.modalita?`<span class="pill">${esc(b.modalita)}</span>`:'—'}</div></div>
+        ${b.numero?`<div class="it"><div class="mid s">N. pratica</div><div class="v num">${esc(b.numero)}</div></div>`:''}
+        ${b.dettagli?`<div class="it"><div class="mid s">Consumo</div><div class="v">${esc(b.dettagli)}${c&&c.q>0&&b.importo>0?` · ${(b.importo/c.q).toLocaleString('it-IT',{maximumFractionDigits:2})} €/${c.u}`:''}</div></div>`:''}
+        <div class="it"><div class="mid s">Anno di competenza</div><div class="v">${b.anno}</div></div></div>`;
+    $('detPaid').hidden = !!b.pagata;
+    openSheet('sheetDet'); return; }
+  const sv=e.target.closest('[data-serv]');
+  if(sv){ S.lAnno=S.anno; S.lServ=sv.dataset.serv; go('list'); return; }
+  const yc=e.target.closest('[data-year]');
+  if(yc){ S.anno=Number(yc.dataset.year); renderAll(); go('home'); return; }
+  const ls=e.target.closest('[data-ls]');
+  if(ls){ S.lServ=ls.dataset.ls; renderList(); return; }
+  if(e.target.closest('[data-close]')) closeSheets();
+});
+$('detPaid').onclick=async()=>{ const b=S.det; if(!b) return; closeSheets();
+  try{ setList(await api('updateBolletta',{},{row:b.row,match:matchOf(b),bolletta:{...b,pagata:today()}})); toast('Segnata come pagata ✓'); }
+  catch(e){ toast('Errore: '+e.message); } };
+$('detEdit').onclick=()=>{ const b=S.det; closeSheets(); setTimeout(()=>openForm(b),220); };
+let delArmed=false;
+$('detDel').onclick=async()=>{ const b=S.det; if(!b) return;
+  if(!delArmed){ delArmed=true; $('detDel').textContent='Tocca di nuovo per confermare'; setTimeout(()=>{delArmed=false;$('detDel').textContent='Elimina bolletta'},3000); return; }
+  delArmed=false; $('detDel').textContent='Elimina bolletta'; closeSheets();
+  try{ setList(await api('deleteBolletta',{},{row:b.row,match:matchOf(b)})); toast('Eliminata'); }catch(e){ toast('Errore: '+e.message); } };
+
+/* ================== Navigazione ================== */
+function go(v){
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));
+  document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
+  $('fab').style.display = v==='set'?'none':'';
+  if(v==='list') renderList();
+  if(v==='set'){ $('cfgUrl').value=S.cfg.url; $('cfgTok').value=S.cfg.token; }
+  window.scrollTo(0,0);
+}
+document.querySelector('nav').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.v); };
+const step=(k,d)=>{ const ys=years(), i=ys.indexOf(S[k])+d; if(i>=0&&i<ys.length){ S[k]=ys[i]; k==='anno'?(renderHome(),renderStorico()):renderList(); } };
+$('yPrev').onclick=()=>step('anno',-1); $('yNext').onclick=()=>step('anno',1);
+$('lPrev').onclick=()=>step('lAnno',-1); $('lNext').onclick=()=>step('lAnno',1);
+$('cfgSave').onclick=()=>{ S.cfg={url:$('cfgUrl').value.trim(),token:$('cfgTok').value.trim()}; LS.set('cfg',S.cfg); toast(DEMO()?'Anteprima':'Collegato, carico i dati…'); load(); };
+$('cfgDemo').onclick=()=>{ S.cfg={url:'',token:''}; LS.set('cfg',S.cfg); demoList=SNAP.map(x=>({...x})); load(); toast('Anteprima'); };
+
+let tt; function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'),2200); }
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && !DEMO()) load(); });
+
+if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+load();
+</script>
+</body>
+</html>

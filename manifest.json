@@ -1,0 +1,21 @@
+{
+ "name": "Bollette",
+ "short_name": "Bollette",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#f2f2ee",
+ "theme_color": "#14243d",
+ "icons": [
+  {
+   "src": "icon-180.png",
+   "sizes": "180x180",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}
