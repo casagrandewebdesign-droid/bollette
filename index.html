@@ -162,7 +162,7 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
   <div class="card tblwrap"><table id="matrix"></table></div>
   <h2>Consumi fatturati</h2>
   <div class="card tblwrap"><table id="consumi"></table></div>
-  <p class="sync">Ogni bolletta conta nell'anno indicato nella colonna "Anno" del foglio, come nel tuo Riepilogo.</p>
+  <p class="sync">Ogni bolletta conta nell'anno indicato nella colonna "Anno" del foglio. Sotto ogni cifra: variazione rispetto all'anno prima.</p>
 </section>
 
 <!-- IMPOSTAZIONI -->
@@ -379,21 +379,21 @@ function renderStorico(){
     <div class="y">${y}</div></div>`).join('');
   $('chart').querySelectorAll('.stack').forEach(st=>st.style.display='flex');
   $('legend').innerHTML = sv.map(s=>`<span><i style="background:${sInfo(s).c}"></i>${esc(s)}</span>`).join('');
-  // matrice servizi × anni
-  let h='<tr><th>Servizio</th>'+ys.map(y=>`<th>${y}</th>`).join('')+'<th>Media</th></tr>';
+  // matrice servizi × anni: dal più recente (anno in corso) al più vecchio, con la variazione % sull'anno prima
+  const top=Math.max(new Date().getFullYear(), ...ys), yd=[]; for(let y=top; y>=(ys[0]??top); y--) yd.push(y);
+  const vs=(v,p)=> v&&p ? `<small class="${v>p?'neg':'pos'}">${pct((v-p)/p*100)}</small>` : '';
+  let h='<tr><th>Servizio</th>'+yd.map(y=>`<th>${y}</th>`).join('')+'</tr>';
   sv.forEach(s=>{
-    const vals=ys.map(y=>T[y][s]||0), active=vals.filter(v=>v);
-    h+=`<tr><td>${sInfo(s).ic} ${esc(s)}</td>`+vals.map(v=>`<td>${v?eur0(v):'—'}</td>`).join('')+`<td>${active.length?eur0(active.reduce((x,y)=>x+y,0)/active.length):'—'}</td></tr>`;
+    h+=`<tr><td>${sInfo(s).ic} ${esc(s)}</td>`+yd.map(y=>{ const v=(T[y]||{})[s]||0, p=(T[y-1]||{})[s]||0; return `<td>${v?eur0(v):'—'}${vs(v,p)}</td>`; }).join('')+'</tr>';
   });
-  const tots=ys.map(y=>sum(T[y]));
-  h+='<tr class="tot"><td>Totale</td>'+tots.map((v,i)=>`<td>${eur0(v)}${i?`<small class="${v>tots[i-1]?'neg':'pos'}">${pct((v-tots[i-1])/tots[i-1]*100)}</small>`:''}</td>`).join('')+`<td>${eur0(tots.reduce((x,y)=>x+y,0)/(tots.length||1))}</td></tr>`;
+  h+='<tr class="tot"><td>Totale</td>'+yd.map(y=>{ const v=sum(T[y]), p=sum(T[y-1]); return `<td>${v?eur0(v):'—'}${vs(v,p)}</td>`; }).join('')+'</tr>';
   $('matrix').innerHTML=h;
   // consumi
   const C={}; S.list.forEach(b=>{ const c=consumo(b); if(!c||c.q<=0) return; const k=c.u;
     (C[k] ||= {}); (C[k][b.anno] ||= {q:0,e:0}); C[k][b.anno].q+=c.q; if(b.importo>0) C[k][b.anno].e+=b.importo; });
-  let c='<tr><th></th>'+ys.map(y=>`<th>${y}</th>`).join('')+'</tr>';
+  let c='<tr><th></th>'+yd.map(y=>`<th>${y}</th>`).join('')+'</tr>';
   [['kWh','💡 Luce','€/kWh'],['smc','🔥 Gas','€/smc']].forEach(([u,lbl,unit])=>{ if(!C[u]) return;
-    c+=`<tr><td>${lbl}</td>`+ys.map(y=>{const v=C[u][y]; return `<td>${v?Math.round(v.q).toLocaleString('it-IT')+' '+u+(v.e?`<small>${(v.e/v.q).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})} ${unit}</small>`:''):'—'}</td>`}).join('')+'</tr>'; });
+    c+=`<tr><td>${lbl}</td>`+yd.map(y=>{const v=C[u][y]; return `<td>${v?Math.round(v.q).toLocaleString('it-IT')+' '+u+(v.e?`<small>${(v.e/v.q).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})} ${unit}</small>`:''):'—'}</td>`}).join('')+'</tr>'; });
   $('consumi').innerHTML = Object.keys(C).length? c : '<tr><td class="empty">Nessun consumo registrato (colonna Dettagli)</td></tr>';
 }
 
