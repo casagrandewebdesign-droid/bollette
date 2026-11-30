@@ -112,6 +112,12 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
 .sync{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
 .kv .it{cursor:default}
 .kv .it .v{text-align:right;max-width:62%;word-break:break-word}
+/* scansione */
+.scan{width:100%;margin:4px 0 2px;border:1.5px dashed var(--brand);background:none;color:var(--brand);border-radius:14px;padding:12px;font-size:15px;font-weight:650;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.scan:disabled{opacity:.6}
+.scan .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.scannote{font-size:12px;color:var(--warn);text-align:center;margin:6px 4px 0}
 </style>
 </head>
 <body>
@@ -174,6 +180,10 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
   <button class="btn" id="cfgSave">Salva e collega</button>
   <button class="btn ghost" id="cfgDemo">Usa l'anteprima</button>
   <p class="sync">I dati vivono nella tab "Generale" del tuo foglio "Bollette" su Google Drive.</p>
+  <h2>Scansione bollette</h2>
+  <div class="field"><label>Chiave Claude</label><input id="cfgAi" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off"></div>
+  <button class="btn" id="cfgAiSave">Salva chiave</button>
+  <p class="sync">Serve per compilare le bollette da una foto o dal PDF. La chiave resta solo su questo dispositivo: non finisce nel codice né nel foglio. La crei su console.anthropic.com → API Keys.</p>
 </section>
 
 <button class="fab" id="fab" aria-label="Nuova bolletta">+</button>
@@ -194,6 +204,9 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
   <div class="sheet">
     <div class="grab"></div>
     <div style="text-align:center;font-weight:650" id="fTitle">Nuova bolletta</div>
+    <button class="scan" type="button" id="fScan">📷 Compila da foto o PDF</button>
+    <input type="file" id="fScanIn" accept="image/*,application/pdf" multiple hidden>
+    <div class="scannote" id="fScanNote" hidden></div>
     <div class="amount"><span>€</span><input id="fImp" inputmode="decimal" placeholder="0,00"></div>
     <div class="chips" id="fServ" style="justify-content:center"></div>
     <div class="field"><label>Fornitore</label><input id="fFonte" list="dlFonti" placeholder="es. Eni Plenitude - Luce"></div>
@@ -229,7 +242,7 @@ const LS = {
   set:(k,v)=>{try{localStorage.setItem('bol_'+k,JSON.stringify(v))}catch(e){}}
 };
 const SNAP = [];
-const S = { cfg: LS.get('cfg',{url:'',token:''}), list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), serv:'', edit:null, det:null };
+const S = { cfg: LS.get('cfg',{url:'',token:''}), list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: LS.get('ai',''), serv:'', edit:null, det:null };
 const DEMO = () => !S.cfg.url || !S.cfg.token;
 
 const $ = id => document.getElementById(id);
@@ -417,8 +430,84 @@ function openForm(b){
   $('fFonte').value=b?.fonte||''; $('fCaus').value=b?.causale||''; $('fScad').value=b?.scadenza||'';
   $('fPag').value=b?.pagata||''; $('fMod').value=b?.modalita||''; $('fNum').value=b?.numero||'';
   $('fDet').value=b?.dettagli||''; $('fAnno').value=b?.anno||'';
-  renderServChips(); openSheet('sheetAdd'); if(!b) setTimeout(()=>$('fImp').focus(),250);
+  $('fScan').hidden = !!b; $('fScanNote').hidden = true;
+  renderServChips(); openSheet('sheetAdd');
 }
+
+/* ================== Scansione con Claude ================== */
+const AI_MODEL = 'claude-sonnet-5-5';
+const readB64 = f => new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=()=>ko(r.error); r.readAsDataURL(f); });
+async function filePart(f){
+  if (f.type==='application/pdf' || /\.pdf$/i.test(f.name))
+    return {type:'document', source:{type:'base64', media_type:'application/pdf', data: await readB64(f)}};
+  // foto: ridimensiona a max 1600px e converte in JPEG (più veloce e costa meno)
+  const url=URL.createObjectURL(f);
+  try{
+    const img=await new Promise((ok,ko)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>ko(new Error('immagine non leggibile')); i.src=url; });
+    const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*k); c.height=Math.round(img.naturalHeight*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return {type:'image', source:{type:'base64', media_type:'image/jpeg', data:c.toDataURL('image/jpeg',.85).split(',')[1]}};
+  } finally { URL.revokeObjectURL(url); }
+}
+const SCAN_TOOL = {
+  name:'bolletta', description:'Registra i dati letti dalla bolletta.',
+  input_schema:{type:'object', required:['servizio','importo'], properties:{
+    servizio:{type:'string', description:'Uno dei servizi esistenti, scritto esattamente così; un nome nuovo solo se nessuno va bene'},
+    fonte:{type:'string', description:'Fornitore, nello stesso formato dei fornitori esistenti se è uno di loro'},
+    causale:{type:'string', description:'Breve descrizione nello stile degli esempi (tipo bolletta e periodo)'},
+    importo:{type:'number', description:'Totale da pagare in euro; negativo se è un rimborso/credito'},
+    scadenza:{type:'string', description:'Data di scadenza AAAA-MM-GG, vuota se assente'},
+    pagata:{type:'string', description:'Data di pagamento AAAA-MM-GG solo se il documento è una ricevuta o dice che è già pagata, altrimenti vuota'},
+    modalita:{type:'string', description:'Modalità di pagamento solo se indicata (es. domiciliazione bancaria): usa quella esistente che corrisponde, altrimenti vuota'},
+    numero:{type:'string', description:'Numero fattura/bolletta, vuoto se assente'},
+    dettagli:{type:'string', description:'Consumi fatturati nel periodo, formato "320 kWh" o "25 smc"; vuoto se non ci sono'},
+    dubbi:{type:'string', description:'Una frase breve su cosa non era chiaro o leggibile, vuota se tutto ok'}
+  }}
+};
+function scanPrompt(){
+  const uniq=k=>[...new Set(S.list.map(b=>b[k]).filter(Boolean))];
+  const es=S.list.slice(0,10).map(b=>`- ${b.servizio} | ${b.fonte} | ${b.causale} | ${b.dettagli||''} | ${b.modalita||''}`).join('\n');
+  return `Leggi questa bolletta italiana (una o più pagine) e registra i dati con lo strumento "bolletta".
+Servizi esistenti: ${[...new Set([...services(),'Luce','GAS','Connessione','Condominio','Riscaldamento','Rifiuti'])].join(', ')}
+Fornitori esistenti: ${uniq('fonte').join(', ')||'nessuno'}
+Modalità di pagamento esistenti: ${uniq('modalita').join(', ')||'nessuna'}
+Esempi di bollette già registrate (servizio | fornitore | causale | consumo | modalità):
+${es||'nessuno'}
+Regole: l'importo è il totale da pagare di questa bolletta, non parziali né IVA. Se un dato non c'è lascialo vuoto, non inventarlo. Oggi è ${today()}.`;
+}
+$('fScan').onclick=()=>{
+  if(!S.ai){ toast('Inserisci prima la chiave Claude'); closeSheets(); go('set'); setTimeout(()=>$('cfgAi').focus(),250); return; }
+  $('fScanIn').value=''; $('fScanIn').click();
+};
+$('fScanIn').onchange=async e=>{
+  const files=[...e.target.files].slice(0,5); if(!files.length) return;
+  const btn=$('fScan'), note=$('fScanNote');
+  btn.disabled=true; btn.innerHTML='<span class="spin"></span> Leggo la bolletta…'; note.hidden=true;
+  try{
+    const parts=await Promise.all(files.map(filePart));
+    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+      headers:{'content-type':'application/json','x-api-key':S.ai,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:AI_MODEL,max_tokens:1024,tools:[SCAN_TOOL],tool_choice:{type:'tool',name:'bolletta'},
+        messages:[{role:'user',content:[...parts,{type:'text',text:scanPrompt()}]}]})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(r.status===401?'chiave Claude non valida':(j.error?.message||'errore '+r.status));
+    const d=j.content?.find(c=>c.type==='tool_use')?.input; if(!d) throw new Error('nessun dato letto');
+    const known=[...services(),...Object.keys(SERV)];
+    if(d.servizio) S.serv = known.find(s=>s.toLowerCase()===d.servizio.toLowerCase()) || d.servizio;
+    if(typeof d.importo==='number') $('fImp').value=d.importo.toFixed(2).replace('.',',');
+    const iso=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')?s:'';
+    const set=(id,v)=>{ if(v) $(id).value=v; };
+    set('fFonte',d.fonte); set('fCaus',d.causale); set('fScad',iso(d.scadenza)); set('fPag',iso(d.pagata));
+    set('fMod',d.modalita); set('fNum',d.numero); set('fDet',d.dettagli);
+    if(!$('fMod').value){ const last=S.list.find(b=>b.servizio===S.serv); if(last) $('fMod').value=last.modalita||''; }
+    renderServChips();
+    if(d.dubbi){ note.textContent='⚠️ '+d.dubbi; note.hidden=false; }
+    toast('Controlla i dati e salva');
+  }catch(err){
+    toast(/fetch|network|Failed/i.test(err.message)?'Serve la connessione per leggere la bolletta':'Scansione non riuscita: '+err.message);
+  }finally{ btn.disabled=false; btn.textContent='📷 Compila da foto o PDF'; }
+};
 $('fab').onclick=()=>openForm(null);
 $('fServ').onclick=e=>{
   const c=e.target.closest('[data-fs]'); if(!c) return;
@@ -494,7 +583,7 @@ function go(v){
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
   $('fab').style.display = v==='set'?'none':'';
   if(v==='list') renderList();
-  if(v==='set'){ $('cfgUrl').value=S.cfg.url; $('cfgTok').value=S.cfg.token; }
+  if(v==='set'){ $('cfgUrl').value=S.cfg.url; $('cfgTok').value=S.cfg.token; $('cfgAi').value=S.ai; }
   window.scrollTo(0,0);
 }
 document.querySelector('nav').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.v); };
@@ -502,6 +591,7 @@ const step=(k,d)=>{ const ys=years(), i=ys.indexOf(S[k])+d; if(i>=0&&i<ys.length
 $('yPrev').onclick=()=>step('anno',-1); $('yNext').onclick=()=>step('anno',1);
 $('lPrev').onclick=()=>step('lAnno',-1); $('lNext').onclick=()=>step('lAnno',1);
 $('cfgSave').onclick=()=>{ S.cfg={url:$('cfgUrl').value.trim(),token:$('cfgTok').value.trim()}; LS.set('cfg',S.cfg); toast(DEMO()?'Anteprima':'Collegato, carico i dati…'); load(); };
+$('cfgAiSave').onclick=()=>{ S.ai=$('cfgAi').value.trim(); LS.set('ai',S.ai); toast(S.ai?'Chiave salvata ✓':'Chiave rimossa'); };
 $('cfgDemo').onclick=()=>{ S.cfg={url:'',token:''}; LS.set('cfg',S.cfg); demoList=SNAP.map(x=>({...x})); load(); toast('Anteprima'); };
 
 let tt; function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'),2200); }
