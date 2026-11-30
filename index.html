@@ -181,9 +181,10 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
   <button class="btn ghost" id="cfgDemo">Usa l'anteprima</button>
   <p class="sync">I dati vivono nella tab "Generale" del tuo foglio "Bollette" su Google Drive.</p>
   <h2>Scansione bollette</h2>
-  <div class="field"><label>Chiave Claude</label><input id="cfgAi" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off"></div>
+  <div class="field"><label>Lettura con</label><select id="cfgProv"><option value="gemini">Gemini (gratis)</option><option value="claude">Claude</option></select></div>
+  <div class="field"><label>Chiave API</label><input id="cfgAi" type="password" placeholder="incolla la chiave" autocomplete="off" autocapitalize="off"></div>
   <button class="btn" id="cfgAiSave">Salva chiave</button>
-  <p class="sync">Serve per compilare le bollette da una foto o dal PDF. La chiave resta solo su questo dispositivo: non finisce nel codice né nel foglio. La crei su console.anthropic.com → API Keys.</p>
+  <p class="sync">Serve per compilare le bollette da una foto o dal PDF. La chiave resta solo su questo dispositivo: non finisce nel codice né nel foglio.<br>Gemini: crea la chiave gratis su aistudio.google.com → Get API key.<br>Claude: console.anthropic.com → API Keys (a pagamento).</p>
 </section>
 
 <button class="fab" id="fab" aria-label="Nuova bolletta">+</button>
@@ -242,7 +243,7 @@ const LS = {
   set:(k,v)=>{try{localStorage.setItem('bol_'+k,JSON.stringify(v))}catch(e){}}
 };
 const SNAP = [];
-const S = { cfg: LS.get('cfg',{url:'',token:''}), list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: LS.get('ai',''), serv:'', edit:null, det:null };
+const S = { cfg: LS.get('cfg',{url:'',token:''}), list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: (a=>typeof a==='string'?{prov:a?'claude':'gemini',key:a}:a)(LS.get('ai',{prov:'gemini',key:''})), serv:'', edit:null, det:null };
 const DEMO = () => !S.cfg.url || !S.cfg.token;
 
 const $ = id => document.getElementById(id);
@@ -434,12 +435,34 @@ function openForm(b){
   renderServChips(); openSheet('sheetAdd');
 }
 
-/* ================== Scansione con Claude ================== */
-const AI_MODEL = 'claude-sonnet-5-5';
+/* ================== Scansione bolletta (Gemini o Claude) ================== */
+async function askClaude(parts, prompt){
+  const content=parts.map(p=>({type:p.mime==='application/pdf'?'document':'image', source:{type:'base64', media_type:p.mime, data:p.data}}));
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
+    headers:{'content-type':'application/json','x-api-key':S.ai.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+    body:JSON.stringify({model:AI_MODEL.claude,max_tokens:1024,tools:[SCAN_TOOL],tool_choice:{type:'tool',name:'bolletta'},
+      messages:[{role:'user',content:[...content,{type:'text',text:prompt}]}]})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(r.status===401?'chiave Claude non valida':(j.error?.message||'errore '+r.status));
+  const d=j.content?.find(c=>c.type==='tool_use')?.input; if(!d) throw new Error('nessun dato letto'); return d;
+}
+async function askGemini(parts, prompt){
+  const sc=SCAN_TOOL.input_schema, schema={type:'OBJECT', required:sc.required, properties:Object.fromEntries(
+    Object.entries(sc.properties).map(([k,v])=>[k,{type:v.type.toUpperCase(), description:v.description}]))};
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL.gemini}:generateContent`,{method:'POST',
+    headers:{'content-type':'application/json','x-goog-api-key':S.ai.key},
+    body:JSON.stringify({contents:[{role:'user',parts:[...parts.map(p=>({inline_data:{mime_type:p.mime,data:p.data}})),{text:prompt}]}],
+      generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:0}})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(r.status===429?'limite gratuito raggiunto, riprova più tardi':/API key/i.test(j.error?.message||'')?'chiave Gemini non valida':(j.error?.message||'errore '+r.status));
+  const t=j.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
+  try{ return JSON.parse(t); }catch(e){ throw new Error('nessun dato letto'); }
+}
+const AI_MODEL = {claude:'claude-sonnet-5-5', gemini:'gemini-3.8-flash'};
 const readB64 = f => new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=()=>ko(r.error); r.readAsDataURL(f); });
 async function filePart(f){
   if (f.type==='application/pdf' || /\.pdf$/i.test(f.name))
-    return {type:'document', source:{type:'base64', media_type:'application/pdf', data: await readB64(f)}};
+    return {mime:'application/pdf', data: await readB64(f)};
   // foto: ridimensiona a max 1600px e converte in JPEG (più veloce e costa meno)
   const url=URL.createObjectURL(f);
   try{
@@ -447,7 +470,7 @@ async function filePart(f){
     const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
     const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*k); c.height=Math.round(img.naturalHeight*k);
     c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    return {type:'image', source:{type:'base64', media_type:'image/jpeg', data:c.toDataURL('image/jpeg',.85).split(',')[1]}};
+    return {mime:'image/jpeg', data:c.toDataURL('image/jpeg',.85).split(',')[1]};
   } finally { URL.revokeObjectURL(url); }
 }
 const SCAN_TOOL = {
@@ -468,7 +491,7 @@ const SCAN_TOOL = {
 function scanPrompt(){
   const uniq=k=>[...new Set(S.list.map(b=>b[k]).filter(Boolean))];
   const es=S.list.slice(0,10).map(b=>`- ${b.servizio} | ${b.fonte} | ${b.causale} | ${b.dettagli||''} | ${b.modalita||''}`).join('\n');
-  return `Leggi questa bolletta italiana (una o più pagine) e registra i dati con lo strumento "bolletta".
+  return `Leggi questa bolletta italiana (una o più pagine) e restituisci i dati richiesti.
 Servizi esistenti: ${[...new Set([...services(),'Luce','GAS','Connessione','Condominio','Riscaldamento','Rifiuti'])].join(', ')}
 Fornitori esistenti: ${uniq('fonte').join(', ')||'nessuno'}
 Modalità di pagamento esistenti: ${uniq('modalita').join(', ')||'nessuna'}
@@ -477,7 +500,7 @@ ${es||'nessuno'}
 Regole: l'importo è il totale da pagare di questa bolletta, non parziali né IVA. Se un dato non c'è lascialo vuoto, non inventarlo. Oggi è ${today()}.`;
 }
 $('fScan').onclick=()=>{
-  if(!S.ai){ toast('Inserisci prima la chiave Claude'); closeSheets(); go('set'); setTimeout(()=>$('cfgAi').focus(),250); return; }
+  if(!S.ai.key){ toast('Inserisci prima la chiave API'); closeSheets(); go('set'); setTimeout(()=>$('cfgAi').focus(),250); return; }
   $('fScanIn').value=''; $('fScanIn').click();
 };
 $('fScanIn').onchange=async e=>{
@@ -486,13 +509,7 @@ $('fScanIn').onchange=async e=>{
   btn.disabled=true; btn.innerHTML='<span class="spin"></span> Leggo la bolletta…'; note.hidden=true;
   try{
     const parts=await Promise.all(files.map(filePart));
-    const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
-      headers:{'content-type':'application/json','x-api-key':S.ai,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body:JSON.stringify({model:AI_MODEL,max_tokens:1024,tools:[SCAN_TOOL],tool_choice:{type:'tool',name:'bolletta'},
-        messages:[{role:'user',content:[...parts,{type:'text',text:scanPrompt()}]}]})});
-    const j=await r.json().catch(()=>({}));
-    if(!r.ok) throw new Error(r.status===401?'chiave Claude non valida':(j.error?.message||'errore '+r.status));
-    const d=j.content?.find(c=>c.type==='tool_use')?.input; if(!d) throw new Error('nessun dato letto');
+    const d=await (S.ai.prov==='claude'?askClaude:askGemini)(parts, scanPrompt());
     const known=[...services(),...Object.keys(SERV)];
     if(d.servizio) S.serv = known.find(s=>s.toLowerCase()===d.servizio.toLowerCase()) || d.servizio;
     if(typeof d.importo==='number') $('fImp').value=d.importo.toFixed(2).replace('.',',');
@@ -583,7 +600,7 @@ function go(v){
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
   $('fab').style.display = v==='set'?'none':'';
   if(v==='list') renderList();
-  if(v==='set'){ $('cfgUrl').value=S.cfg.url; $('cfgTok').value=S.cfg.token; $('cfgAi').value=S.ai; }
+  if(v==='set'){ $('cfgUrl').value=S.cfg.url; $('cfgTok').value=S.cfg.token; $('cfgAi').value=S.ai.key; $('cfgProv').value=S.ai.prov; }
   window.scrollTo(0,0);
 }
 document.querySelector('nav').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.v); };
@@ -591,7 +608,7 @@ const step=(k,d)=>{ const ys=years(), i=ys.indexOf(S[k])+d; if(i>=0&&i<ys.length
 $('yPrev').onclick=()=>step('anno',-1); $('yNext').onclick=()=>step('anno',1);
 $('lPrev').onclick=()=>step('lAnno',-1); $('lNext').onclick=()=>step('lAnno',1);
 $('cfgSave').onclick=()=>{ S.cfg={url:$('cfgUrl').value.trim(),token:$('cfgTok').value.trim()}; LS.set('cfg',S.cfg); toast(DEMO()?'Anteprima':'Collegato, carico i dati…'); load(); };
-$('cfgAiSave').onclick=()=>{ S.ai=$('cfgAi').value.trim(); LS.set('ai',S.ai); toast(S.ai?'Chiave salvata ✓':'Chiave rimossa'); };
+$('cfgAiSave').onclick=()=>{ S.ai={prov:$('cfgProv').value,key:$('cfgAi').value.trim()}; LS.set('ai',S.ai); toast(S.ai.key?'Chiave salvata ✓':'Chiave rimossa'); };
 $('cfgDemo').onclick=()=>{ S.cfg={url:'',token:''}; LS.set('cfg',S.cfg); demoList=SNAP.map(x=>({...x})); load(); toast('Anteprima'); };
 
 let tt; function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'),2200); }
