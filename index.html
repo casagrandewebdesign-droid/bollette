@@ -289,6 +289,7 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
     <div class="hint">Lascia vuoto se non l'hai ancora pagata: finisce in "Da pagare".</div>
     <div class="field"><label>Modalità</label><input id="fMod" list="dlMod" placeholder="es. Hype"></div>
     <div class="field"><label>N. pratica</label><input id="fNum" placeholder="facoltativo" autocapitalize="off"></div>
+    <div class="scannote" id="fDupNote" hidden></div>
     <div class="field"><label>Consumo</label><input id="fDet" placeholder="es. 320 kWh · 25 smc"></div>
     <div class="field"><label>Anno</label><input id="fAnno" inputmode="numeric" placeholder="dalla scadenza"></div>
     <button class="btn" id="fSave">Salva</button>
@@ -712,7 +713,7 @@ function openForm(b){
   $('fFonte').value=b?.fonte||''; $('fCaus').value=b?.causale||''; $('fScad').value=b?.scadenza||'';
   $('fPag').value=b?.pagata||''; $('fMod').value=b?.modalita||''; $('fNum').value=b?.numero||'';
   $('fDet').value=b?.dettagli||''; $('fAnno').value=b?.anno||'';
-  $('fScan').hidden = !!b; $('fScanNote').hidden = true;
+  $('fScan').hidden = !!b; $('fScanNote').hidden = true; dupArmed=false; $('fSave').textContent='Salva'; checkDup();
   renderServChips(); openSheet('sheetAdd');
 }
 
@@ -733,17 +734,21 @@ async function askGemini(parts, prompt){
   const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${AI_MODEL.gemini}:generateContent`,{method:'POST',
     headers:{'content-type':'application/json','x-goog-api-key':S.ai.key},
     body:JSON.stringify({contents:[{role:'user',parts:[...parts.map(p=>({inline_data:{mime_type:p.mime,data:p.data}})),{text:prompt}]}],
-      generationConfig:{responseMimeType:'application/json',responseSchema:schema,temperature:0}})});
+      generationConfig:{responseMimeType:'application/json',responseSchema:schema}})}); // niente temperature: i Gemini 3.6+ non la accettano più
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(r.status===429?'limite gratuito raggiunto, riprova più tardi':/API key/i.test(j.error?.message||'')?'chiave Gemini non valida':(j.error?.message||'errore '+r.status));
-  const t=j.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('');
-  try{ return JSON.parse(t); }catch(e){ throw new Error('nessun dato letto'); }
+  const c=j.candidates?.[0], t=(c?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').trim();
+  if(!t) throw new Error('nessun dato letto'+(j.promptFeedback?.blockReason?' (bloccato: '+j.promptFeedback.blockReason+')':c?.finishReason&&c.finishReason!=='STOP'?' (motivo: '+c.finishReason+')':''));
+  try{ return JSON.parse(t.replace(/^```(?:json)?\s*|\s*```$/g,'')); }catch(e){ throw new Error('risposta non leggibile'); }
 }
 const AI_MODEL = {claude:'claude-sonnet-5-5', gemini:'gemini-3.8-flash'};
 const readB64 = f => new Promise((ok,ko)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1]); r.onerror=()=>ko(r.error); r.readAsDataURL(f); });
 async function filePart(f){
-  if (f.type==='application/pdf' || /\.pdf$/i.test(f.name))
+  const isPdf = f.type==='application/pdf' || /\.pdf$/i.test(f.name) || (await f.slice(0,5).text())==='%PDF-'; // anche PDF senza estensione
+  if (isPdf){
+    if (f.size > 15*1024*1024) throw new Error('PDF troppo grande ('+Math.round(f.size/1048576)+' MB, massimo 15)');
     return {mime:'application/pdf', data: await readB64(f)};
+  }
   // foto: ridimensiona a max 1600px e converte in JPEG (più veloce e costa meno)
   const url=URL.createObjectURL(f);
   try{
@@ -797,13 +802,14 @@ $('fScanIn').onchange=async e=>{
     const iso=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||'')?s:'';
     const set=(id,v)=>{ if(v) $(id).value=v; };
     set('fFonte',d.fonte); set('fCaus',d.causale); set('fScad',iso(d.scadenza)); set('fPag',iso(d.pagata));
-    set('fMod',d.modalita); set('fNum',d.numero); set('fDet',d.dettagli);
+    set('fMod',d.modalita); set('fNum',d.numero); set('fDet',d.dettagli); checkDup();
     if(!$('fMod').value){ const last=S.list.find(b=>b.servizio===S.serv); if(last) $('fMod').value=last.modalita||''; }
     renderServChips();
     if(d.dubbi){ note.textContent='⚠️ '+d.dubbi; note.hidden=false; }
     toast('Controlla i dati e salva');
   }catch(err){
-    toast(/fetch|network|Failed/i.test(err.message)?'Serve la connessione per leggere la bolletta':'Scansione non riuscita: '+err.message);
+    const msg=/fetch|network|Failed/i.test(err.message)?'Serve la connessione per leggere la bolletta':'Scansione non riuscita: '+err.message;
+    toast(msg); note.textContent='⚠️ '+msg; note.hidden=false; // resta visibile, il toast sparisce in 2 secondi
   }finally{ btn.disabled=false; btn.textContent='📷 Compila da foto o PDF'; }
 };
 $('fab').onclick=()=>openForm(null);
@@ -819,7 +825,24 @@ $('fServ').onclick=e=>{
   if(last && !S.edit){ if(!$('fFonte').value) $('fFonte').value=last.fonte; if(!$('fMod').value) $('fMod').value=last.modalita; }
 };
 $('fPagOggi').onclick=()=>{ $('fPag').value=today(); };
+/* Numero pratica già usato: avvisa sotto il campo e chiede un secondo tocco su Salva */
+const normNum = n => String(n||'').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^0+/,'');
+function dupOf(num){
+  const k=normNum(num); if(k.length<3) return null; // numeri troppo corti: niente avviso
+  return S.list.find(b=>normNum(b.numero)===k && (!S.edit || b.row!==S.edit.row)) || null;
+}
+let dupArmed=false;
+function checkDup(){
+  const d=dupOf($('fNum').value), el=$('fDupNote');
+  dupArmed=false; $('fSave').textContent='Salva';
+  el.hidden=!d;
+  if(d) el.textContent=`⚠️ Numero già registrato: ${d.fonte||d.servizio} · ${eur(Number(d.importo))} · scad. ${fd(d.scadenza)}`;
+  return d;
+}
+$('fNum').oninput=checkDup;
 $('fSave').onclick=async()=>{
+  if(dupOf($('fNum').value) && !dupArmed){ dupArmed=true; $('fSave').textContent='Salva comunque (doppione)'; toast('Questo numero pratica c\'è già'); return; }
+  dupArmed=false; $('fSave').textContent='Salva';
   const imp=parseNum($('fImp').value);
   if(!imp && !S.edit){ toast('Inserisci un importo'); return; }
   if(!S.serv){ toast('Scegli il servizio'); return; }
