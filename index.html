@@ -751,7 +751,14 @@ $('cfgAiSave').onclick=()=>{ S.ai={prov:$('cfgProv').value,key:$('cfgAi').value.
 let tt; function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'),2200); }
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.user) load(); });
 
-if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  // versione nuova pubblicata: il nuovo service worker prende il controllo e la pagina si ricarica una volta
+  const primo = !navigator.serviceWorker.controller; let ricaricata=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{ if(primo||ricaricata) return; ricaricata=true; location.reload(); });
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) r.update().catch(()=>{}); });
+  }).catch(()=>{});
+}
 
 /* ================== Accesso (Supabase) ================== */
 function entra(user){

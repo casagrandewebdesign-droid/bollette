@@ -7,7 +7,7 @@ Rispondi in italiano. Le istruzioni manuali vanno date in chat, pronte da copiar
 |---|---|
 | App (HTML+CSS+JS in un file) | `index.html` — sezioni: Stato & config · API (Supabase) · Caricamento · Render · Form · Scansione · Navigazione · Accesso |
 | Collegamento a Supabase | `config.js` (URL + chiave publishable, pubblici) |
-| Service worker | `sw.js` (cache `bollette-vN`: alzare N quando cambiano i file) |
+| Service worker | `sw.js` (cache `bollette-vN`: alzare N quando cambiano i file; senza cache HTTP e con ricarica automatica della pagina) |
 | Database | `supabase/migrations/*.sql` (già applicate, in ordine; nuove col connettore Supabase `apply_migration`) |
 
 - Progetto Supabase "bollette": id `fssynkckpadjhlbizazd` (Francoforte), https://fssynkckpadjhlbizazd.supabase.co. Un solo utente, RLS "solo le mie righe".
