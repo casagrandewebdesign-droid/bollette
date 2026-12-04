@@ -105,8 +105,6 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
 .toast{position:fixed;left:50%;top:calc(var(--safe-t) + 12px);transform:translate(-50%,-80px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:14px;font-size:14px;transition:.25s;z-index:20;max-width:90%}
 .toast.show{transform:translate(-50%,0)}
 .pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:8px;background:var(--line);color:var(--muted)}
-.demo{background:#e3ecfa;color:#1d3d6b;border-radius:12px;padding:8px 12px;font-size:13px;margin-bottom:10px}
-@media (prefers-color-scheme:dark){.demo{background:#1c2a40;color:#b9cdee}}
 .view{display:none}.view.on{display:block;animation:fade .2s}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
 .sync{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
@@ -118,11 +116,28 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
 .scan .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .scannote{font-size:12px;color:var(--warn);text-align:center;margin:6px 4px 0}
+/* accesso */
+#login{position:fixed;inset:0;z-index:60;background:var(--bg);padding:calc(var(--safe-t) + 12vh) 22px 24px;overflow:auto}
+#login .in{max-width:420px;margin:0 auto}
+#login .logo{width:64px;height:64px;border-radius:16px;display:block;margin-bottom:14px}
+#login h1{margin:0 0 4px}
+#login p{color:var(--muted);margin:0 0 14px}
+#loginErr{color:var(--neg);font-size:14px;min-height:20px;margin-top:10px}
 </style>
 </head>
 <body>
 
-<div id="demoBanner" class="demo" hidden>Anteprima con i dati del tuo foglio al 13/11/2026. Per aggiungere bollette e salvarle sul foglio collega il motore da <b>Impostazioni</b>.</div>
+<div id="login" hidden>
+  <form class="in" id="loginForm">
+    <img class="logo" src="icon-180.png" alt="">
+    <h1>Bollette</h1>
+    <p>Accedi per vedere le tue bollette.</p>
+    <div class="field"><label>Email</label><input id="logEmail" type="email" autocomplete="username" autocapitalize="off" required></div>
+    <div class="field"><label>Password</label><input id="logPass" type="password" autocomplete="current-password" required></div>
+    <div id="loginErr"></div>
+    <button class="btn" type="submit" id="logBtn">Entra</button>
+  </form>
+</div>
 
 <!-- HOME: riepilogo dell'anno -->
 <section class="view on" id="v-home">
@@ -168,23 +183,21 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
   <div class="card tblwrap"><table id="matrix"></table></div>
   <h2>Consumi fatturati</h2>
   <div class="card tblwrap"><table id="consumi"></table></div>
-  <p class="sync">Ogni bolletta conta nell'anno indicato nella colonna "Anno" del foglio. Sotto ogni cifra: variazione rispetto all'anno prima.</p>
+  <p class="sync">Ogni bolletta conta nel suo anno di competenza (campo "Anno"). Sotto ogni cifra: variazione rispetto all'anno prima.</p>
 </section>
 
 <!-- IMPOSTAZIONI -->
 <section class="view" id="v-set">
   <h1>Impostazioni</h1>
-  <h2>Collegamento al motore</h2>
-  <div class="field"><label>URL motore</label><input id="cfgUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" autocapitalize="off"></div>
-  <div class="field"><label>Token</label><input id="cfgTok" type="password" placeholder="token segreto" autocomplete="off" autocapitalize="off"></div>
-  <button class="btn" id="cfgSave">Salva e collega</button>
-  <button class="btn ghost" id="cfgDemo">Usa l'anteprima</button>
-  <p class="sync">I dati vivono nella tab "Generale" del tuo foglio "Bollette" su Google Drive.</p>
+  <h2>Account</h2>
+  <p class="sync" id="accInfo"></p>
+  <button class="btn ghost" id="btnEsci">Esci</button>
+  <p class="sync">I dati vivono nel database Supabase "bollette", protetti dal tuo accesso.</p>
   <h2>Scansione bollette</h2>
   <div class="field"><label>Lettura con</label><select id="cfgProv"><option value="gemini">Gemini (gratis)</option><option value="claude">Claude</option></select></div>
   <div class="field"><label>Chiave API</label><input id="cfgAi" type="password" placeholder="incolla la chiave" autocomplete="off" autocapitalize="off"></div>
   <button class="btn" id="cfgAiSave">Salva chiave</button>
-  <p class="sync">Serve per compilare le bollette da una foto o dal PDF. La chiave resta solo su questo dispositivo: non finisce nel codice né nel foglio.<br>Gemini: crea la chiave gratis su aistudio.google.com → Get API key.<br>Claude: console.anthropic.com → API Keys (a pagamento).</p>
+  <p class="sync">Serve per compilare le bollette da una foto o dal PDF. La chiave resta solo su questo dispositivo: non finisce nel codice né nel database.<br>Gemini: crea la chiave gratis su aistudio.google.com → Get API key.<br>Claude: console.anthropic.com → API Keys (a pagamento).</p>
 </section>
 
 <button class="fab" id="fab" aria-label="Nuova bolletta">+</button>
@@ -236,15 +249,15 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
 
 <div class="toast" id="toast"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
 <script>
 /* ================== Stato & config ================== */
 const LS = {
   get:(k,d)=>{try{const v=localStorage.getItem('bol_'+k);return v?JSON.parse(v):d}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem('bol_'+k,JSON.stringify(v))}catch(e){}}
 };
-const SNAP = [];
-const S = { cfg: LS.get('cfg',{url:'',token:''}), list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: (a=>typeof a==='string'?{prov:a?'claude':'gemini',key:a}:a)(LS.get('ai',{prov:'gemini',key:''})), serv:'', edit:null, det:null };
-const DEMO = () => !S.cfg.url || !S.cfg.token;
+const S = { user:null, list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: (a=>typeof a==='string'?{prov:a?'claude':'gemini',key:a}:a)(LS.get('ai',{prov:'gemini',key:''})), serv:'', edit:null, det:null };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -266,32 +279,34 @@ const sInfo = s => SERV[s] || {ic:'🧾', c: EXTRA[[...s].reduce((a,c)=>a+c.char
 // bolletta senza data di pagamento che non è in addebito diretto
 const daControllare = b => !b.pagata && b.importo>0 && !/conto corrente|rid|sdd|addebito/i.test(b.modalita);
 
-/* ================== API ================== */
-async function api(action, params={}, body=null){
-  if (DEMO()) return demoApi(action, body);
-  const u = new URL(S.cfg.url);
-  if (!body){
-    u.searchParams.set('action',action); u.searchParams.set('token',S.cfg.token);
-    Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));
-    const r = await fetch(u); const j = await r.json();
-    if(!j.ok) throw new Error(j.error); return j.data;
-  }
-  // POST "semplice" (text/plain) → niente preflight CORS con Apps Script
-  const r = await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action,token:S.cfg.token,data:body})});
-  const j = await r.json(); if(!j.ok) throw new Error(j.error); return j.data;
+/* ================== API (Supabase) ================== */
+// Stesse azioni del vecchio motore Apps Script: bollette, addBolletta, updateBolletta, deleteBolletta.
+// Ogni scrittura restituisce l'elenco aggiornato. "row" è l'id della bolletta nel database.
+const CFG = window.BOL_CONFIG || {};
+const sb = supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
+const CAMPI = 'id,servizio,fonte,numero,scadenza,causale,importo,pagata,modalita,dettagli,anno,creato';
+const daDb = r => ({ row:r.id, servizio:r.servizio, fonte:r.fonte||'', numero:r.numero||'', scadenza:r.scadenza||'', causale:r.causale||'',
+  importo:Number(r.importo)||0, pagata:r.pagata||'', modalita:r.modalita||'', dettagli:r.dettagli||'', anno:r.anno, creato:r.creato });
+const versoDb = b => ({ servizio:String(b.servizio||'').trim(), fonte:String(b.fonte||'').trim(), numero:String(b.numero||'').trim(),
+  scadenza:b.scadenza||null, causale:String(b.causale||'').trim(), importo:Number(b.importo)||0, pagata:b.pagata||null,
+  modalita:String(b.modalita||'').trim(), dettagli:String(b.dettagli||'').trim(),
+  anno:Number(b.anno)||Number(String(b.scadenza||b.pagata||today()).slice(0,4)) });
+async function q(p){ const { data, error } = await p; if (error) throw new Error(error.message||String(error)); return data; }
+async function tutte(){
+  const out=[];
+  for (let da=0;;da+=1000){ const pz=await q(sb.from('bollette').select(CAMPI).order('creato',{ascending:false}).range(da,da+999)); out.push(...pz); if(pz.length<1000) return out.map(daDb); }
 }
-
-/* modalità anteprima: lavora su una copia in memoria dei dati del foglio */
-let demoList = SNAP.map(x=>({...x}));
-function demoApi(action, body){
-  if(action==='addBolletta'){ demoList.forEach(x=>x.row++); demoList.unshift({...body,row:2,anno:Number(body.anno)||Number((body.scadenza||today()).slice(0,4))}); }
-  if(action==='updateBolletta'){ const i=demoList.findIndex(x=>x.row===body.row); if(i>=0) demoList[i]={...body.bolletta,row:body.row,anno:Number(body.bolletta.anno)||Number((body.bolletta.scadenza||today()).slice(0,4))}; }
-  if(action==='deleteBolletta'){ demoList=demoList.filter(x=>x.row!==body.row); demoList.forEach(x=>{ if(x.row>body.row) x.row--; }); }
-  return Promise.resolve(demoList.map(x=>({...x})));
+async function api(action, params={}, body=null){
+  if (!S.user) throw new Error('accesso non fatto');
+  if (action==='addBolletta') await q(sb.from('bollette').insert(versoDb(body)));
+  else if (action==='updateBolletta') await q(sb.from('bollette').update(versoDb(body.bolletta)).eq('id',body.row));
+  else if (action==='deleteBolletta') await q(sb.from('bollette').delete().eq('id',body.row));
+  else if (action!=='bollette') throw new Error('azione sconosciuta: '+action);
+  return tutte();
 }
 
 async function flushQueue(){
-  if (DEMO() || !S.queue.length) return;
+  if (!S.user || !S.queue.length) return;
   const rest=[];
   for (const b of S.queue){ try{ S.list = await api('addBolletta',{},b) }catch(e){ rest.push(b) } }
   S.queue=rest; LS.set('queue',rest);
@@ -299,24 +314,20 @@ async function flushQueue(){
 
 /* ================== Caricamento ================== */
 async function load(){
-  $('demoBanner').hidden = !DEMO();
-  if(DEMO() && !SNAP.length) $('demoBanner').innerHTML='Nessun motore collegato. Vai in <b>Impostazioni</b> e inserisci URL e token per caricare le bollette dal tuo foglio.';
-  const key='list_'+(DEMO()?'demo':'live');
-  const cached = DEMO()? null : LS.get(key);
-  if (cached){ setList(cached); }
+  if (!S.user) return;
+  const cached = LS.get('list_'+S.user.id);
+  if (cached && !S.list.length) setList(cached);
   try{
     await flushQueue();
     setList(await api('bollette'));
-    if(!DEMO()) LS.set(key,S.list);
-    $('syncInfo').textContent = DEMO()? (SNAP.length?'Anteprima · '+S.list.length+' bollette dal foglio':'')
-      : 'Aggiornato alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) + (S.queue.length?` · ${S.queue.length} in attesa di invio`:'');
+    LS.set('list_'+S.user.id,S.list);
+    $('syncInfo').textContent = 'Aggiornato alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) + (S.queue.length?` · ${S.queue.length} in attesa di invio`:'');
   }catch(e){
-    if(!S.list.length) setList(SNAP);
-    $('syncInfo').textContent = 'Offline o motore non raggiungibile: '+e.message;
+    $('syncInfo').textContent = 'Offline o database non raggiungibile: '+e.message;
   }
 }
 function setList(list){
-  S.list = (list||[]).slice().sort((a,b)=> when(a)<when(b)?1:when(a)>when(b)?-1:b.row-a.row);
+  S.list = (list||[]).slice().sort((a,b)=> when(a)<when(b)?1:when(a)>when(b)?-1:String(b.creato||'').localeCompare(String(a.creato||'')));
   const ys = years();
   if(S.anno==null || !ys.includes(S.anno)) S.anno = ys[ys.length-1] ?? new Date().getFullYear();
   if(S.lAnno==null || !ys.includes(S.lAnno)) S.lAnno = S.anno;
@@ -408,7 +419,7 @@ function renderStorico(){
   let c='<tr><th></th>'+yd.map(y=>`<th>${y}</th>`).join('')+'</tr>';
   [['kWh','💡 Luce','€/kWh'],['smc','🔥 Gas','€/smc']].forEach(([u,lbl,unit])=>{ if(!C[u]) return;
     c+=`<tr><td>${lbl}</td>`+yd.map(y=>{const v=C[u][y]; return `<td>${v?Math.round(v.q).toLocaleString('it-IT')+' '+u+(v.e?`<small>${(v.e/v.q).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})} ${unit}</small>`:''):'—'}</td>`}).join('')+'</tr>'; });
-  $('consumi').innerHTML = Object.keys(C).length? c : '<tr><td class="empty">Nessun consumo registrato (colonna Dettagli)</td></tr>';
+  $('consumi').innerHTML = Object.keys(C).length? c : '<tr><td class="empty">Nessun consumo registrato (campo Consumo)</td></tr>';
 }
 
 /* ================== Form nuova / modifica ================== */
@@ -548,20 +559,19 @@ $('fSave').onclick=async()=>{
     anno: parseInt($('fAnno').value,10) || Number((scad||$('fPag').value||today()).slice(0,4)), servizio:S.serv };
   const ed=S.edit; closeSheets();
   try{
-    if(ed){ setList(await api('updateBolletta',{},{row:ed.row,match:matchOf(ed),bolletta:b})); toast('Aggiornata ✓'); }
+    if(ed){ setList(await api('updateBolletta',{},{row:ed.row,bolletta:b})); toast('Aggiornata ✓'); }
     else { setList(await api('addBolletta',{},b)); toast('Salvata ✓'); S.anno=b.anno; renderAll(); }
-    if(!DEMO()) LS.set('list_live',S.list);
+    LS.set('list_'+S.user.id,S.list);
   }catch(e){
     if(!ed && /fetch|network|Failed/i.test(e.message)){ S.queue.push(b); LS.set('queue',S.queue); toast('Offline: la invio appena torna la rete'); }
     else toast('Errore: '+e.message);
   }
 };
-const matchOf = b => ({fonte:b.fonte, importo:b.importo, scadenza:b.scadenza, numero:b.numero});
 
 /* dettaglio */
 document.addEventListener('click',e=>{
   const row=e.target.closest('[data-row]');
-  if(row){ const b=S.list.find(x=>x.row===Number(row.dataset.row)); if(!b) return; S.det=b;
+  if(row){ const b=S.list.find(x=>x.row===row.dataset.row); if(!b) return; S.det=b;
     const c=consumo(b);
     $('detBody').innerHTML=`<div style="text-align:center;margin:6px 0 14px"><div style="font-size:40px">${sInfo(b.servizio).ic}</div>
       <div class="num" style="font-size:34px;font-weight:700">${eur(b.importo)}</div><div style="color:var(--muted)">${esc(b.fonte)}</div></div>
@@ -585,14 +595,14 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-close]')) closeSheets();
 });
 $('detPaid').onclick=async()=>{ const b=S.det; if(!b) return; closeSheets();
-  try{ setList(await api('updateBolletta',{},{row:b.row,match:matchOf(b),bolletta:{...b,pagata:today()}})); toast('Segnata come pagata ✓'); }
+  try{ setList(await api('updateBolletta',{},{row:b.row,bolletta:{...b,pagata:today()}})); toast('Segnata come pagata ✓'); }
   catch(e){ toast('Errore: '+e.message); } };
 $('detEdit').onclick=()=>{ const b=S.det; closeSheets(); setTimeout(()=>openForm(b),220); };
 let delArmed=false;
 $('detDel').onclick=async()=>{ const b=S.det; if(!b) return;
   if(!delArmed){ delArmed=true; $('detDel').textContent='Tocca di nuovo per confermare'; setTimeout(()=>{delArmed=false;$('detDel').textContent='Elimina bolletta'},3000); return; }
   delArmed=false; $('detDel').textContent='Elimina bolletta'; closeSheets();
-  try{ setList(await api('deleteBolletta',{},{row:b.row,match:matchOf(b)})); toast('Eliminata'); }catch(e){ toast('Errore: '+e.message); } };
+  try{ setList(await api('deleteBolletta',{},{row:b.row})); toast('Eliminata'); }catch(e){ toast('Errore: '+e.message); } };
 
 /* ================== Navigazione ================== */
 function go(v){
@@ -600,22 +610,43 @@ function go(v){
   document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));
   $('fab').style.display = v==='set'?'none':'';
   if(v==='list') renderList();
-  if(v==='set'){ $('cfgUrl').value=S.cfg.url; $('cfgTok').value=S.cfg.token; $('cfgAi').value=S.ai.key; $('cfgProv').value=S.ai.prov; }
+  if(v==='set'){ $('cfgAi').value=S.ai.key; $('cfgProv').value=S.ai.prov; }
   window.scrollTo(0,0);
 }
 document.querySelector('nav').onclick=e=>{ const b=e.target.closest('button'); if(b) go(b.dataset.v); };
 const step=(k,d)=>{ const ys=years(), i=ys.indexOf(S[k])+d; if(i>=0&&i<ys.length){ S[k]=ys[i]; k==='anno'?(renderHome(),renderStorico()):renderList(); } };
 $('yPrev').onclick=()=>step('anno',-1); $('yNext').onclick=()=>step('anno',1);
 $('lPrev').onclick=()=>step('lAnno',-1); $('lNext').onclick=()=>step('lAnno',1);
-$('cfgSave').onclick=()=>{ S.cfg={url:$('cfgUrl').value.trim(),token:$('cfgTok').value.trim()}; LS.set('cfg',S.cfg); toast(DEMO()?'Anteprima':'Collegato, carico i dati…'); load(); };
 $('cfgAiSave').onclick=()=>{ S.ai={prov:$('cfgProv').value,key:$('cfgAi').value.trim()}; LS.set('ai',S.ai); toast(S.ai.key?'Chiave salvata ✓':'Chiave rimossa'); };
-$('cfgDemo').onclick=()=>{ S.cfg={url:'',token:''}; LS.set('cfg',S.cfg); demoList=SNAP.map(x=>({...x})); load(); toast('Anteprima'); };
 
 let tt; function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(tt); tt=setTimeout(()=>el.classList.remove('show'),2200); }
-document.addEventListener('visibilitychange',()=>{ if(!document.hidden && !DEMO()) load(); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && S.user) load(); });
 
 if('serviceWorker' in navigator && location.protocol==='https:'){ navigator.serviceWorker.register('sw.js').catch(()=>{}); }
-load();
+
+/* ================== Accesso (Supabase) ================== */
+function entra(user){
+  if (S.user && S.user.id === user.id) return;
+  S.user = user;
+  $('login').hidden = true; $('accInfo').textContent = 'Collegato come ' + (user.email || '');
+  load();
+}
+function mostraLogin(){ S.user = null; $('login').hidden = false; }
+$('loginForm').onsubmit = async e => {
+  e.preventDefault(); $('loginErr').textContent = ''; $('logBtn').disabled = true;
+  const { data, error } = await sb.auth.signInWithPassword({ email: $('logEmail').value.trim(), password: $('logPass').value });
+  $('logBtn').disabled = false;
+  if (error) { $('loginErr').textContent = error.message === 'Invalid login credentials' ? 'Email o password errate' : error.message; return; }
+  entra(data.user);
+};
+$('btnEsci').onclick = async () => {
+  await sb.auth.signOut();
+  Object.keys(localStorage).filter(k => k.startsWith('bol_list_') || k==='bol_queue' || k==='bol_cfg').forEach(k => localStorage.removeItem(k));
+  location.reload();
+};
+// fuori dal callback: supabase-js non vuole altre chiamate dentro onAuthStateChange
+sb.auth.onAuthStateChange((ev, sess) => setTimeout(() => { if (sess && sess.user) entra(sess.user); else if (ev === 'SIGNED_OUT') mostraLogin(); }, 0));
+sb.auth.getSession().then(({ data }) => { if (data.session) entra(data.session.user); else mostraLogin(); });
 </script>
 </body>
 </html>
