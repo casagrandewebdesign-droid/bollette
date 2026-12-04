@@ -149,6 +149,12 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 .kpi b{font-size:16px;font-variant-numeric:tabular-nums}
 /* pulsante chiudi dei pannelli: resta visibile anche scorrendo */
 .xbtn{position:sticky;top:0;float:right;margin:0 -4px -34px 0;width:34px;height:34px;border-radius:50%;border:0;background:var(--card);color:var(--muted);font-size:16px;line-height:1;box-shadow:var(--shadow);cursor:pointer;z-index:3}
+/* da pagare */
+.dph{display:flex;justify-content:space-between;align-items:baseline}
+.dph b{font-size:13px;color:var(--neg);letter-spacing:0}
+.flag.late{background:#f9d6d0;color:#8f2412}
+@media (prefers-color-scheme:dark){.flag{background:#4a3a14;color:#f3d48a}.flag.late{background:#4d1f18;color:#f4b3a8}}
+.hint{font-size:12px;color:var(--muted);margin:4px 4px 0}
 /* accesso */
 #login{position:fixed;inset:0;z-index:60;background:var(--bg);padding:calc(var(--safe-t) + 12vh) 22px 24px;overflow:auto}
 #login .in{max-width:420px;margin:0 auto}
@@ -185,12 +191,12 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
       <div><span class="lbl">Bollette</span><b class="num" id="hN">—</b></div>
     </div>
   </div>
-  <h2>Per servizio</h2>
-  <div class="card" id="servList"></div>
   <div id="checkWrap" hidden>
-    <h2>Senza data di pagamento</h2>
+    <h2 class="dph"><span>Da pagare</span><b class="num" id="checkTot"></b></h2>
     <div class="card list" id="checkList"></div>
   </div>
+  <h2>Per servizio</h2>
+  <div class="card" id="servList"></div>
   <h2>Ultime bollette</h2>
   <div class="card list" id="lastList"></div>
   <div class="sync" id="syncInfo"></div>
@@ -263,6 +269,7 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
     <div class="field"><label>Causale</label><input id="fCaus" placeholder="es. Bolletta luce 1 Ott - 30 Nov"></div>
     <div class="field"><label>Scadenza</label><input id="fScad" type="date"></div>
     <div class="field"><label>Pagata il</label><input id="fPag" type="date"><button class="mini" type="button" id="fPagOggi">Oggi</button></div>
+    <div class="hint">Lascia vuoto se non l'hai ancora pagata: finisce in "Da pagare".</div>
     <div class="field"><label>Modalità</label><input id="fMod" list="dlMod" placeholder="es. Hype"></div>
     <div class="field"><label>N. pratica</label><input id="fNum" placeholder="facoltativo" autocapitalize="off"></div>
     <div class="field"><label>Consumo</label><input id="fDet" placeholder="es. 320 kWh · 25 smc"></div>
@@ -330,15 +337,18 @@ const SERV = {
 const EXTRA = ['#8d6e63','#9c6ade','#00897b','#ad1457'];
 const sInfo = s => SERV[s] || {ic:'🧾', c: EXTRA[[...s].reduce((a,c)=>a+c.charCodeAt(0),0)%EXTRA.length]};
 // bolletta senza data di pagamento che non è in addebito diretto
-const daControllare = b => !b.pagata && b.importo>0 && !/conto corrente|rid|sdd|addebito/i.test(b.modalita);
+// Senza data di pagamento = da pagare, anche se in addebito sul conto.
+// Eccezione: le vecchie righe del foglio in addebito senza data (Fastweb 2024), già pagate.
+const daControllare = b => !b.pagata && b.importo>0 && !(b.archivio && /conto corrente|rid|sdd|addebito/i.test(b.modalita));
+const scaduta = b => daControllare(b) && b.scadenza && b.scadenza < today();
 
 /* ================== API (Supabase) ================== */
 // Stesse azioni del vecchio motore Apps Script: bollette, addBolletta, updateBolletta, deleteBolletta.
 // Ogni scrittura restituisce l'elenco aggiornato. "row" è l'id della bolletta nel database.
 const CFG = window.BOL_CONFIG || {};
 const sb = supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
-const CAMPI = 'id,servizio,fonte,numero,scadenza,causale,importo,pagata,modalita,dettagli,anno,creato';
-const daDb = r => ({ row:r.id, servizio:r.servizio, fonte:r.fonte||'', numero:r.numero||'', scadenza:r.scadenza||'', causale:r.causale||'',
+const CAMPI = 'id,servizio,fonte,numero,scadenza,causale,importo,pagata,modalita,dettagli,anno,creato,fonte_id';
+const daDb = r => ({ row:r.id, archivio:/^foglio-/.test(r.fonte_id||''), servizio:r.servizio, fonte:r.fonte||'', numero:r.numero||'', scadenza:r.scadenza||'', causale:r.causale||'',
   importo:Number(r.importo)||0, pagata:r.pagata||'', modalita:r.modalita||'', dettagli:r.dettagli||'', anno:r.anno, creato:r.creato });
 const versoDb = b => ({ servizio:String(b.servizio||'').trim(), fonte:String(b.fonte||'').trim(), numero:String(b.numero||'').trim(),
   scadenza:b.scadenza||null, causale:String(b.causale||'').trim(), importo:Number(b.importo)||0, pagata:b.pagata||null,
@@ -417,8 +427,9 @@ function renderHome(){
       <div class="bar"><i style="width:${v/max*100}%;background:${sInfo(s).c}"></i></div>
       <div class="sub"><span>${Math.round(v/tot*100)}% del totale · ${cnt} ${cnt===1?'pagamento':'pagamenti'}</span>${p==null?'':`<span class="${p>0?'neg':'pos'}">${pct(p)} vs ${a-1}</span>`}</div></div>`;
   }).join('') || '<div class="empty">Nessuna bolletta in questo anno</div>';
-  const chk = S.list.filter(daControllare);
+  const chk = S.list.filter(daControllare).sort((x,y)=>(x.scadenza||'9999')<(y.scadenza||'9999')?-1:1); // la più vicina in alto
   $('checkWrap').hidden = !chk.length;
+  $('checkTot').textContent = chk.length ? eur(chk.reduce((t,b)=>t+b.importo,0)) : '';
   $('checkList').innerHTML = billRows(chk);
   $('lastList').innerHTML = billRows(S.list.slice(0,6)) || '<div class="empty">Ancora nessuna bolletta</div>';
 }
@@ -430,7 +441,7 @@ function billRows(list, q=''){
     <div class="mid"><div class="t">${hl(b.fonte||b.servizio,q)}</div>
     <div class="s">${hl(b.causale && b.causale!==b.fonte ? b.causale : b.servizio,q)}</div>
     ${b.numero?`<span class="prat"><i>N.</i>${hl(b.numero,q)}</span>`:''}</div>
-    <div class="a num">${eur(b.importo)}<small>${b.scadenza?'scad. '+fd(b.scadenza,{day:'numeric',month:'short',year:'2-digit'}):'senza scadenza'}${daControllare(b)?' · <span class="flag">da pagare?</span>':''}</small></div></div>`).join('');
+    <div class="a num">${eur(b.importo)}<small>${b.scadenza?'scad. '+fd(b.scadenza,{day:'numeric',month:'short',year:'2-digit'}):'senza scadenza'}${daControllare(b)?` · <span class="flag${scaduta(b)?' late':''}">${scaduta(b)?'scaduta':'da pagare'}</span>`:''}</small></div></div>`).join('');
 }
 
 function renderList(){
@@ -704,7 +715,7 @@ document.addEventListener('click',e=>{
         <div class="it"><div class="mid s">Servizio</div><div class="v">${esc(b.servizio)}</div></div>
         ${b.causale?`<div class="it"><div class="mid s">Causale</div><div class="v">${esc(b.causale)}</div></div>`:''}
         <div class="it"><div class="mid s">Scadenza</div><div class="v">${fd(b.scadenza)}</div></div>
-        <div class="it"><div class="mid s">Pagata il</div><div class="v">${b.pagata?fd(b.pagata):'<span class="flag">non indicata</span>'}</div></div>
+        <div class="it"><div class="mid s">Pagata il</div><div class="v">${b.pagata?fd(b.pagata):daControllare(b)?`<span class="flag${scaduta(b)?' late':''}">${scaduta(b)?'scaduta, da pagare':'da pagare'}</span>`:'<span class="flag">non indicata</span>'}</div></div>
         <div class="it"><div class="mid s">Modalità</div><div class="v">${b.modalita?`<span class="pill">${esc(b.modalita)}</span>`:'—'}</div></div>
         ${b.numero?`<div class="it"><div class="mid s">N. pratica</div><div class="v num">${esc(b.numero)}</div></div>`:''}
         ${b.dettagli?`<div class="it"><div class="mid s">Consumo</div><div class="v">${esc(b.dettagli)}${c&&c.q>0&&b.importo>0?` · ${(b.importo/c.q).toLocaleString('it-IT',{maximumFractionDigits:2})} €/${c.u}`:''}</div></div>`:''}
