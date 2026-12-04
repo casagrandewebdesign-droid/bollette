@@ -12,7 +12,8 @@ Rispondi in italiano. Le istruzioni manuali vanno date in chat, pronte da copiar
 
 - Progetto Supabase "bollette": id `fssynkckpadjhlbizazd` (Francoforte), https://fssynkckpadjhlbizazd.supabase.co. Un solo utente, RLS "solo le mie righe".
 - Tabella `bollette`: servizio (Luce, GAS, Condominio…), fonte (fornitore), numero, scadenza, causale, importo, pagata, modalita, dettagli (consumo "320 kWh"/"25 smc"), anno (competenza). Import dal foglio: `fonte_id` = `foglio-<riga>`.
-- `import_foglio` + trigger `assegna_import` su auth.users: le righe del foglio passano al primo utente creato, poi la tabella resta vuota (si può eliminare).
+- Import del foglio fatto il 4/12/2026 (212 righe); trigger e tabella d'attesa rimossi (`0003_fine_import.sql`).
+- Più utenti possibili: ognuno vede solo le sue bollette (RLS su `user_id`); un utente nuovo parte vuoto. Cancellare un utente cancella anche le sue bollette.
 - L'app usa le stesse azioni del vecchio motore (`api('bollette'|'addBolletta'|'updateBolletta'|'deleteBolletta')`); `row` = id della bolletta.
 - Scansione bollette: chiamata diretta dal browser a Gemini o Claude con la chiave salvata sul dispositivo.
 - Repo gemello: `casagrandewebdesign-droid/finanze`.
