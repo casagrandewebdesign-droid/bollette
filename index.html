@@ -155,6 +155,14 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 .flag.late{background:#f9d6d0;color:#8f2412}
 @media (prefers-color-scheme:dark){.flag{background:#4a3a14;color:#f3d48a}.flag.late{background:#4d1f18;color:#f4b3a8}}
 .hint{font-size:12px;color:var(--muted);margin:4px 4px 0}
+/* ricorrenti */
+.ric .it{cursor:pointer}
+.ric .off{opacity:.5}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sw input{width:22px;height:22px;accent-color:var(--brand);flex:none}
+.rtag{font-size:11px;margin-left:4px}
+.unit td,.unit th{padding:8px 6px}
+.nota{font-size:12.5px;color:var(--muted);line-height:1.45;margin:10px 4px 0}
 /* accesso */
 #login{position:fixed;inset:0;z-index:60;background:var(--bg);padding:calc(var(--safe-t) + 12vh) 22px 24px;overflow:auto}
 #login .in{max-width:420px;margin:0 auto}
@@ -234,6 +242,10 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
   <p class="sync" id="accInfo"></p>
   <button class="btn ghost" id="btnEsci">Esci</button>
   <p class="sync">I dati vivono nel database Supabase "bollette", protetti dal tuo accesso.</p>
+  <h2>Bollette ricorrenti</h2>
+  <div class="card list ric" id="ricList"></div>
+  <button class="btn ghost" id="ricAdd">＋ Aggiungi ricorrente</button>
+  <p class="sync">Per le spese fisse (es. Iliad ogni mese il 23): la bolletta si crea da sola qualche giorno prima della scadenza. Con l'addebito automatico risulta pagata alla scadenza, senza far niente.</p>
   <h2>Scansione bollette</h2>
   <div class="field"><label>Lettura con</label><select id="cfgProv"><option value="gemini">Gemini (gratis)</option><option value="claude">Claude</option></select></div>
   <div class="field"><label>Chiave API</label><input id="cfgAi" type="password" placeholder="incolla la chiave" autocomplete="off" autocapitalize="off"></div>
@@ -252,6 +264,7 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 
 <datalist id="dlFonti"></datalist>
 <datalist id="dlMod"></datalist>
+<datalist id="dlServ"></datalist>
 
 <!-- SHEET: nuova / modifica bolletta -->
 <div id="sheetAdd">
@@ -287,7 +300,30 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
     <div id="detBody"></div>
     <button class="btn ok" id="detPaid">Segna pagata oggi</button>
     <button class="btn ghost" id="detEdit">Modifica</button>
+    <button class="btn ghost" id="detRic">🔁 Rendi ricorrente</button>
     <button class="btn danger" id="detDel">Elimina bolletta</button>
+  </div>
+</div>
+
+<!-- SHEET: bolletta ricorrente -->
+<div id="sheetRic">
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet">
+    <button class="xbtn" type="button" data-close aria-label="Chiudi">✕</button>
+    <div class="grab"></div>
+    <div style="text-align:center;font-weight:650" id="rTitle">Bolletta ricorrente</div>
+    <div class="amount"><span>€</span><input id="rImp" inputmode="decimal" placeholder="0,00"></div>
+    <div class="field"><label>Servizio</label><input id="rServ" list="dlServ" placeholder="es. Connessione"></div>
+    <div class="field"><label>Fornitore</label><input id="rFonte" list="dlFonti" placeholder="es. Iliad"></div>
+    <div class="field"><label>Causale</label><input id="rCaus" placeholder="es. Iliad"></div>
+    <div class="field"><label>Ogni</label><select id="rOgni"><option value="1">mese</option><option value="2">2 mesi</option><option value="3">3 mesi</option><option value="4">4 mesi</option><option value="6">6 mesi</option><option value="12">anno</option></select></div>
+    <div class="field"><label>Prossima scadenza</label><input id="rProx" type="date"></div>
+    <div class="field"><label>Modalità</label><input id="rMod" list="dlMod" placeholder="es. Conto corrente"></div>
+    <div class="field sw"><label style="width:auto">Addebito automatico: pagata alla scadenza</label><input id="rAdd" type="checkbox" checked></div>
+    <div class="field sw"><label style="width:auto">Attiva</label><input id="rAtt" type="checkbox" checked></div>
+    <p class="hint">Il giorno della prossima scadenza vale per tutti i mesi (31 = fine mese). La bolletta compare 7 giorni prima della scadenza.</p>
+    <button class="btn" id="rSave">Salva</button>
+    <button class="btn danger" id="rDel">Elimina ricorrente</button>
   </div>
 </div>
 
@@ -298,11 +334,12 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
     <button class="xbtn" type="button" data-close aria-label="Chiudi">✕</button>
     <div class="grab"></div>
     <div id="trTitle" style="text-align:center;font-weight:650;font-size:18px"></div>
-    <div class="tabs" id="trTabs"><button data-tm="anni" class="on">Per anno</button><button data-tm="bollette">Per bolletta</button></div>
+    <div class="tabs" id="trTabs"></div>
     <div class="kpi" id="trKpi"></div>
     <div class="card"><div id="trChart"></div></div>
     <h2 id="trListH"></h2>
     <div class="card" id="trList"></div>
+    <p class="nota" id="trNota" hidden></p>
     <button class="btn ghost" id="trGo">Vedi le bollette nell'elenco</button>
   </div>
 </div>
@@ -317,7 +354,7 @@ const LS = {
   get:(k,d)=>{try{const v=localStorage.getItem('bol_'+k);return v?JSON.parse(v):d}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem('bol_'+k,JSON.stringify(v))}catch(e){}}
 };
-const S = { user:null, lQ:'', trS:'', trM:'anni', list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: (a=>typeof a==='string'?{prov:a?'claude':'gemini',key:a}:a)(LS.get('ai',{prov:'gemini',key:''})), serv:'', edit:null, det:null };
+const S = { user:null, ric:[], rEdit:null, lQ:'', trS:'', trM:'anni', list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: (a=>typeof a==='string'?{prov:a?'claude':'gemini',key:a}:a)(LS.get('ai',{prov:'gemini',key:''})), serv:'', edit:null, det:null };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -348,7 +385,7 @@ const scaduta = b => daControllare(b) && b.scadenza && b.scadenza < today();
 const CFG = window.BOL_CONFIG || {};
 const sb = supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { persistSession: true, autoRefreshToken: true } });
 const CAMPI = 'id,servizio,fonte,numero,scadenza,causale,importo,pagata,modalita,dettagli,anno,creato,fonte_id';
-const daDb = r => ({ row:r.id, archivio:/^foglio-/.test(r.fonte_id||''), servizio:r.servizio, fonte:r.fonte||'', numero:r.numero||'', scadenza:r.scadenza||'', causale:r.causale||'',
+const daDb = r => ({ row:r.id, archivio:/^foglio-/.test(r.fonte_id||''), ric:/^ric-/.test(r.fonte_id||''), servizio:r.servizio, fonte:r.fonte||'', numero:r.numero||'', scadenza:r.scadenza||'', causale:r.causale||'',
   importo:Number(r.importo)||0, pagata:r.pagata||'', modalita:r.modalita||'', dettagli:r.dettagli||'', anno:r.anno, creato:r.creato });
 const versoDb = b => ({ servizio:String(b.servizio||'').trim(), fonte:String(b.fonte||'').trim(), numero:String(b.numero||'').trim(),
   scadenza:b.scadenza||null, causale:String(b.causale||'').trim(), importo:Number(b.importo)||0, pagata:b.pagata||null,
@@ -382,7 +419,9 @@ async function load(){
   if (cached && !S.list.length) setList(cached);
   try{
     await flushQueue();
+    await sb.rpc('genera_ricorrenti').then(()=>{},()=>{});   // crea le bollette ricorrenti dovute
     setList(await api('bollette'));
+    caricaRicorrenti();
     LS.set('list_'+S.user.id,S.list);
     $('syncInfo').textContent = 'Aggiornato alle '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}) + (S.queue.length?` · ${S.queue.length} in attesa di invio`:'');
   }catch(e){
@@ -438,7 +477,7 @@ const hl = (t,q) => { t=esc(t); if(!q) return t; const i=t.toLowerCase().indexOf
 function billRows(list, q=''){
   return (list||[]).map(b=>`<div class="it" data-row="${b.row}">
     <div class="ic">${sInfo(b.servizio).ic}</div>
-    <div class="mid"><div class="t">${hl(b.fonte||b.servizio,q)}</div>
+    <div class="mid"><div class="t">${hl(b.fonte||b.servizio,q)}${b.ric?'<span class="rtag" title="Ricorrente">🔁</span>':''}</div>
     <div class="s">${hl(b.causale && b.causale!==b.fonte ? b.causale : b.servizio,q)}</div>
     ${b.numero?`<span class="prat"><i>N.</i>${hl(b.numero,q)}</span>`:''}</div>
     <div class="a num">${eur(b.importo)}<small>${b.scadenza?'scad. '+fd(b.scadenza,{day:'numeric',month:'short',year:'2-digit'}):'senza scadenza'}${daControllare(b)?` · <span class="flag${scaduta(b)?' late':''}">${scaduta(b)?'scaduta':'da pagare'}</span>`:''}</small></div></div>`).join('');
@@ -471,8 +510,8 @@ $('lQ').oninput=e=>{ S.lQ=e.target.value; renderList(); };
 $('lQx').onclick=()=>{ S.lQ=''; $('lQ').value=''; renderList(); $('lQ').focus(); };
 
 function consumo(b){
-  const m=String(b.dettagli||'').match(/(-?[\d.,]+)\s*(kwh|smc)/i); if(!m) return null;
-  return {q:parseNum(m[1]), u:m[2].toLowerCase()==='kwh'?'kWh':'smc'};
+  const m=String(b.dettagli||'').match(/(-?[\d.,]+)\s*(kwh|kwt|smc)/i); if(!m) return null;   // "kWt" = refuso per kWh
+  return {q:parseNum(m[1]), u:m[2].toLowerCase()==='smc'?'smc':'kWh'};
 }
 
 function renderStorico(){
@@ -502,7 +541,7 @@ function renderStorico(){
 }
 
 /* ================== Andamento di un servizio ================== */
-function lineChart(pts, color){ // pts: [{l:etichetta, v:valore}]
+function lineChart(pts, color, fmt=eur0){ // pts: [{l:etichetta, v:valore}]
   const W=340,H=210,L=8,Rr=8,T=26,B=30, n=pts.length;
   if(!n) return '<div class="empty">Nessun dato</div>';
   const vs=pts.map(p=>p.v), max=Math.max(...vs,0), min=Math.min(...vs,0), span=(max-min)||1;
@@ -516,8 +555,8 @@ function lineChart(pts, color){ // pts: [{l:etichetta, v:valore}]
   let g=`<line x1="${L}" x2="${W-Rr}" y1="${y(media)}" y2="${y(media)}" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" opacity=".6"/>
     <path d="${area}" fill="${color}" opacity=".12"/><path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
   pts.forEach((p,i)=>{
-    g+=`<circle cx="${x(i)}" cy="${y(p.v)}" r="${n>20?2.5:4}" fill="var(--card)" stroke="${color}" stroke-width="2"><title>${esc(p.l)}: ${eur(p.v)}</title></circle>`;
-    if(showV || i===iMax || i===iMin || i===n-1) g+=`<text class="vl" x="${x(i)}" y="${i===iMin&&!showV&&i!==n-1?y(p.v)+16:y(p.v)-9}" font-size="10.5" text-anchor="${x(i)>W-30?'end':x(i)<30?'start':'middle'}">${eur0(p.v)}</text>`;
+    g+=`<circle cx="${x(i)}" cy="${y(p.v)}" r="${n>20?2.5:4}" fill="var(--card)" stroke="${color}" stroke-width="2"><title>${esc(p.l)}: ${fmt(p.v)}</title></circle>`;
+    if(showV || i===iMax || i===iMin || i===n-1) g+=`<text class="vl" x="${x(i)}" y="${i===iMin&&!showV&&i!==n-1?y(p.v)+16:y(p.v)-9}" font-size="10.5" text-anchor="${x(i)>W-30?'end':x(i)<30?'start':'middle'}">${fmt(p.v)}</text>`;
     if(lab(i)) g+=`<text x="${x(i)}" y="${H-10}" font-size="10.5" text-anchor="middle">${esc(p.l)}</text>`;
   });
   return `<svg class="lc" viewBox="0 0 ${W} ${H}">${g}</svg>`;
@@ -526,7 +565,14 @@ function openTrend(s){ S.trS=s; renderTrend(); openSheet('sheetTrend'); }
 function renderTrend(){
   const s=S.trS, inf=sInfo(s), mine=S.list.filter(b=>b.servizio===s);
   $('trTitle').textContent=inf.ic+' '+s;
-  document.querySelectorAll('#trTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tm===S.trM));
+  // prezzo unitario: solo per i servizi con consumi registrati (luce in kWh, gas in smc)
+  const uni = mine.map(b=>({b,c:consumo(b)})).filter(o=>o.c&&o.c.q>0&&o.b.importo>0);
+  const unita = uni.length>=2 ? uni[0].c.u : '';
+  if(S.trM==='unit' && !unita) S.trM='anni';
+  $('trTabs').innerHTML=[['anni','Per anno'],['bollette','Per bolletta']].concat(unita?[['unit','€/'+unita]]:[])
+    .map(([k,t])=>`<button data-tm="${k}" class="${k===S.trM?'on':''}">${t}</button>`).join('');
+  $('trNota').hidden = S.trM!=='unit';
+  if(S.trM==='unit'){ renderUnit(uni.filter(o=>o.c.u===unita), unita, inf); return; }
   const T=totals(), ys=years().filter(y=>T[y]&&T[y][s]!=null);
   const tot=mine.reduce((a,b)=>a+b.importo,0), last=ys[ys.length-1], prev=T[last-1]&&T[last-1][s];
   const bl0=mine.filter(b=>b.importo), ult=bl0.slice().sort((a,b)=>when(a)<when(b)?1:-1)[0];
@@ -555,8 +601,77 @@ function renderTrend(){
   }
   $('trList').classList.remove('list');
 }
+// €/kWh o €/smc bolletta per bolletta = importo ÷ consumo fatturato (campo Consumo)
+function renderUnit(uni, u, inf){
+  uni.sort((a,b)=>when(a.b)<when(b.b)?-1:when(a.b)>when(b.b)?1:0);
+  const f3 = v => '€ '+v.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:3});
+  const pts = uni.map(o=>({l:fd(when(o.b),{month:'short',year:'2-digit'}), v:o.b.importo/o.c.q}));
+  const media = (l) => { const e=l.reduce((t,o)=>t+o.b.importo,0), q=l.reduce((t,o)=>t+o.c.q,0); return q?e/q:0; };
+  const da12 = new Date(); da12.setFullYear(da12.getFullYear()-1); const lim=da12.toISOString().slice(0,10);
+  const ult12 = uni.filter(o=>when(o.b)>=lim), last=pts[pts.length-1];
+  $('trKpi').innerHTML=`<div><span>Ultima bolletta</span><b>${last?f3(last.v):'—'}</b></div>
+    <div><span>Ultimi 12 mesi</span><b>${ult12.length?f3(media(ult12)):'—'}</b></div>
+    <div><span>Media dal ${pts[0]?.l.split(' ')[1]?'20'+pts[0].l.split(' ')[1]:''}</span><b>${f3(media(uni))}</b></div>`;
+  $('trChart').innerHTML=lineChart(pts, inf.c, v=>v.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2}));
+  $('trListH').textContent='Bolletta per bolletta';
+  $('trList').classList.remove('list');
+  $('trList').innerHTML=`<table class="unit"><tr><th>Bolletta</th><th>Consumo</th><th>Importo</th><th>€/${u}</th></tr>`+uni.slice().reverse().map(o=>
+    `<tr data-row="${o.b.row}"><td>${fd(when(o.b),{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${Math.round(o.c.q).toLocaleString('it-IT')} ${u}</td><td>${eur(o.b.importo)}</td><td><b>${f3(o.b.importo/o.c.q)}</b></td></tr>`).join('')+'</table>';
+  $('trNota').innerHTML=`<b>Come si calcola:</b> importo della bolletta ÷ consumo fatturato (campo "Consumo", es. ${u==='kWh'?'"320 kWh"':'"25 smc"'}). È un costo medio tutto compreso: oltre al prezzo dell'${u==='kWh'?'energia':'gas'} contiene quota fissa, trasporto, oneri e imposte. Per questo sale quando consumi poco${u==='smc'?' (il gas d\'estate)':''}: la parte fissa si divide su meno ${u}. Le medie sono pesate (totale € ÷ totale ${u}). Escluse le bollette senza consumo, a zero o di rimborso.`;
+}
 $('trTabs').onclick=e=>{ const b=e.target.closest('[data-tm]'); if(b){ S.trM=b.dataset.tm; renderTrend(); } };
 $('trGo').onclick=()=>{ closeSheets(); S.lServ=S.trS; S.lQ=''; $('lQ').value=''; go('list'); };
+
+/* ================== Bollette ricorrenti ================== */
+const OGNI = {1:'ogni mese',2:'ogni 2 mesi',3:'ogni 3 mesi',4:'ogni 4 mesi',6:'ogni 6 mesi',12:'ogni anno'};
+async function caricaRicorrenti(){
+  try{ S.ric = await q(sb.from('ricorrenti').select('*').order('prossima')); }catch(e){ S.ric=[]; }
+  renderRicorrenti();
+}
+function renderRicorrenti(){
+  $('ricList').innerHTML = S.ric.map(r=>`<div class="it ${r.attiva?'':'off'}" data-ric="${r.id}">
+    <div class="ic">${sInfo(r.servizio).ic}</div>
+    <div class="mid"><div class="t">${esc(r.fonte||r.servizio)}</div>
+    <div class="s">${OGNI[r.ogni_mesi]||'ogni '+r.ogni_mesi+' mesi'}, il ${r.giorno===31?'fine mese':r.giorno} · ${r.addebito?'addebito automatico':'da pagare a mano'}${r.attiva?'':' · in pausa'}</div></div>
+    <div class="a num">${eur(Number(r.importo))}<small>prossima ${fd(r.prossima,{day:'numeric',month:'short'})}</small></div></div>`).join('')
+    || '<div class="empty">Nessuna bolletta ricorrente</div>';
+}
+function openRic(r, da){ // r: ricorrente da modificare; da: bolletta da cui partire
+  S.rEdit = r||null; const b=da||{};
+  $('rTitle').textContent = r?'Modifica ricorrente':'Nuova ricorrente';
+  let prox = r?.prossima || '';
+  if(!r && b.scadenza){ const d=new Date(b.scadenza+'T12:00'), g=d.getDate(); d.setDate(1); d.setMonth(d.getMonth()+1);
+    d.setDate(Math.min(g,new Date(d.getFullYear(),d.getMonth()+1,0).getDate())); prox=d.toISOString().slice(0,10); }
+  $('rImp').value = r? String(r.importo).replace('.',',') : b.importo? String(b.importo).replace('.',','):'';
+  $('rServ').value = r?.servizio || b.servizio || ''; $('rFonte').value = r?.fonte || b.fonte || '';
+  $('rCaus').value = r?.causale ?? b.causale ?? ''; $('rOgni').value = String(r?.ogni_mesi||1);
+  $('rProx').value = prox; $('rMod').value = r?.modalita ?? b.modalita ?? '';
+  $('rAdd').checked = r ? r.addebito : /conto corrente|rid|sdd|addebito/i.test(b.modalita||'') || !da;
+  $('rAtt').checked = r ? r.attiva : true; $('rDel').hidden = !r;
+  $('dlServ').innerHTML = [...new Set([...services(),...Object.keys(SERV)])].map(x=>`<option value="${esc(x)}">`).join('');
+  openSheet('sheetRic');
+}
+$('ricAdd').onclick=()=>openRic(null,null);
+$('detRic').onclick=()=>{ const b=S.det; closeSheets(); setTimeout(()=>openRic(null,b),220); };
+$('rSave').onclick=async()=>{
+  const imp=parseNum($('rImp').value), prox=$('rProx').value, serv=$('rServ').value.trim();
+  if(!imp){ toast('Inserisci un importo'); return; }
+  if(!serv){ toast('Scegli il servizio'); return; }
+  if(!prox){ toast('Inserisci la prossima scadenza'); return; }
+  const r={ servizio:serv, fonte:$('rFonte').value.trim()||serv, causale:$('rCaus').value.trim(), importo:imp,
+    modalita:$('rMod').value.trim(), ogni_mesi:Number($('rOgni').value), giorno:Number(prox.slice(8,10)),
+    prossima:prox, addebito:$('rAdd').checked, attiva:$('rAtt').checked };
+  const ed=S.rEdit; closeSheets();
+  try{
+    if(ed) await q(sb.from('ricorrenti').update(r).eq('id',ed.id)); else await q(sb.from('ricorrenti').insert(r));
+    toast(ed?'Ricorrente aggiornata ✓':'Ricorrente salvata ✓'); await load();
+  }catch(e){ toast('Errore: '+e.message); }
+};
+let rDelArmed=false;
+$('rDel').onclick=async()=>{ const r=S.rEdit; if(!r) return;
+  if(!rDelArmed){ rDelArmed=true; $('rDel').textContent='Tocca di nuovo per confermare'; setTimeout(()=>{rDelArmed=false;$('rDel').textContent='Elimina ricorrente'},3000); return; }
+  rDelArmed=false; $('rDel').textContent='Elimina ricorrente'; closeSheets();
+  try{ await q(sb.from('ricorrenti').delete().eq('id',r.id)); toast('Ricorrente eliminata (le bollette già create restano)'); caricaRicorrenti(); }catch(e){ toast('Errore: '+e.message); } };
 
 /* ================== Form nuova / modifica ================== */
 function fillLists(){
@@ -720,8 +835,10 @@ document.addEventListener('click',e=>{
         ${b.numero?`<div class="it"><div class="mid s">N. pratica</div><div class="v num">${esc(b.numero)}</div></div>`:''}
         ${b.dettagli?`<div class="it"><div class="mid s">Consumo</div><div class="v">${esc(b.dettagli)}${c&&c.q>0&&b.importo>0?` · ${(b.importo/c.q).toLocaleString('it-IT',{maximumFractionDigits:2})} €/${c.u}`:''}</div></div>`:''}
         <div class="it"><div class="mid s">Anno di competenza</div><div class="v">${b.anno}</div></div></div>`;
-    $('detPaid').hidden = !!b.pagata;
+    $('detPaid').hidden = !!b.pagata; $('detRic').hidden = !!b.ric;
     openSheet('sheetDet'); return; }
+  const rc=e.target.closest('[data-ric]');
+  if(rc){ const r=S.ric.find(x=>x.id===rc.dataset.ric); if(r) openRic(r,null); return; }
   const tr=e.target.closest('[data-trend]');
   if(tr){ openTrend(tr.dataset.trend); return; }
   const yl=e.target.closest('[data-year-list]');

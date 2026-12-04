@@ -1,0 +1,2 @@
+-- Correzione di genera_ricorrenti(): alias "rr" nell'ultimo update (il nome "r" era ambiguo con la variabile).
+-- La versione completa e corretta è già in 0004_ricorrenti.sql.

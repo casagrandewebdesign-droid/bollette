@@ -4,7 +4,7 @@
 // così una versione nuova arriva subito; la copia salvata serve solo senza rete.
 // Quando cambiano i file alza il numero qui sotto: il nuovo service worker prende il
 // controllo e la pagina si ricarica da sola una volta (vedi index.html).
-const C = 'bollette-v9';
+const C = 'bollette-v10';
 const FILES = ['./', 'index.html', 'config.js', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
