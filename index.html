@@ -147,6 +147,11 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 .lc{width:100%;height:auto;display:block;overflow:visible}
 .lc text{font-family:inherit;fill:var(--muted)}
 .lc .vl{fill:var(--ink);font-weight:650}
+.cc{padding:12px 12px 6px;margin-bottom:10px;cursor:pointer}
+.cc h3{margin:0 0 2px;font-size:14px;display:flex;justify-content:space-between;align-items:baseline}
+.cc h3 small{font-weight:500;color:var(--muted);font-size:12px}
+#consumi tr[data-cons] td:first-child{color:var(--brand);font-weight:600}
+#consumi tr[data-cons]{cursor:pointer}
 .kpi{display:flex;gap:8px;margin-bottom:10px}
 .kpi div{flex:1;background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow)}
 .kpi span{display:block;font-size:11px;color:var(--muted)}
@@ -235,6 +240,7 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
   <h2>Spese annuali per servizio</h2>
   <div class="card tblwrap"><table id="matrix"></table></div>
   <h2>Consumi fatturati</h2>
+  <div id="consCharts"></div>
   <div class="card tblwrap"><table id="consumi"></table></div>
   <p class="sync">Tocca un servizio (nella tabella o nella legenda) per vederne l'andamento. Ogni bolletta conta nel suo anno di competenza (campo "Anno"); sotto ogni cifra la variazione sull'anno prima.</p>
 </section>
@@ -555,9 +561,14 @@ function renderStorico(){
   const C={}; S.list.forEach(b=>{ const c=consumo(b); if(!c||c.q<=0) return; const k=c.u;
     (C[k] ||= {}); (C[k][b.anno] ||= {q:0,e:0}); C[k][b.anno].q+=c.q; if(b.importo>0) C[k][b.anno].e+=b.importo; });
   let c='<tr><th></th>'+yd.map(y=>`<th>${y}</th>`).join('')+'</tr>';
+  let cc='';
   [['kWh','💡 Luce','€/kWh'],['smc','🔥 Gas','€/smc']].forEach(([u,lbl,unit])=>{ if(!C[u]) return;
-    c+=`<tr><td>${lbl}</td>`+yd.map(y=>{const v=C[u][y]; return `<td>${v?Math.round(v.q).toLocaleString('it-IT')+' '+u+(v.e?`<small>${(v.e/v.q).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})} ${unit}</small>`:''):'—'}</td>`}).join('')+'</tr>'; });
+    const sv=servDi(u), ysC=Object.keys(C[u]).map(Number).sort((a,b)=>a-b);
+    const ultimo=ysC[ysC.length-1], parz=ultimo===new Date().getFullYear();
+    cc+=`<div class="card cc" data-cons="${esc(sv)}"><h3>${lbl} · ${u} all'anno <small>dettaglio ›</small></h3>${barChart(ysC.map(y=>({l:String(y)+(parz&&y===ultimo?'*':''),v:C[u][y].q})), sInfo(sv).c, v=>Math.round(v).toLocaleString('it-IT'))}</div>`;
+    c+=`<tr data-cons="${esc(sv)}"><td>${lbl} ›</td>`+yd.map(y=>{const v=C[u][y]; return `<td>${v?Math.round(v.q).toLocaleString('it-IT')+' '+u+(v.e?`<small>${(v.e/v.q).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})} ${unit}</small>`:''):'—'}</td>`}).join('')+'</tr>'; });
   $('consumi').innerHTML = Object.keys(C).length? c : '<tr><td class="empty">Nessun consumo registrato (campo Consumo)</td></tr>';
+  $('consCharts').innerHTML = cc + (cc&&C.kWh&&Object.keys(C.kWh).includes(String(new Date().getFullYear()))||cc&&C.smc&&Object.keys(C.smc).includes(String(new Date().getFullYear()))?'<p class="sync" style="margin-top:-4px">* anno in corso: mancano ancora le ultime bollette.</p>':'');
 }
 
 /* ================== Andamento di un servizio ================== */
@@ -581,18 +592,37 @@ function lineChart(pts, color, fmt=eur0){ // pts: [{l:etichetta, v:valore}]
   });
   return `<svg class="lc" viewBox="0 0 ${W} ${H}">${g}</svg>`;
 }
-function openTrend(s){ S.trS=s; renderTrend(); openSheet('sheetTrend'); }
+// Grafico a colonne (consumi): pts [{l:etichetta, v:valore}]
+function barChart(pts, color, fmt){
+  const W=340,H=190,T=22,B=28,n=pts.length; if(!n) return '<div class="empty">Nessun dato</div>';
+  const max=Math.max(...pts.map(p=>p.v),1), slot=(W-8)/n, bw=Math.min(36,slot*.68), step=Math.ceil(n/8);
+  const media=pts.reduce((a,p)=>a+p.v,0)/n, y=v=>T+(H-T-B)*(1-v/max);
+  let g=`<line x1="4" x2="${W-4}" y1="${y(media)}" y2="${y(media)}" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" opacity=".6"/>`;
+  pts.forEach((p,i)=>{ const cx=4+slot*i+slot/2, top=y(p.v), last=i===n-1;
+    g+=`<rect x="${(cx-bw/2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0,H-B-top).toFixed(1)}" rx="4" fill="${color}" opacity="${last?1:.55}"><title>${esc(p.l)}: ${fmt(p.v)}</title></rect>`;
+    if(n<=12 || last || p.v===max) g+=`<text class="vl" x="${cx}" y="${top-6}" font-size="10.5" text-anchor="middle">${fmt(p.v)}</text>`;
+    if(n<=8 || (i%step===0 && (n-1-i)>=step*0.9) || last) g+=`<text x="${cx}" y="${H-9}" font-size="10.5" text-anchor="middle">${esc(p.l)}</text>`;
+  });
+  return `<svg class="lc" viewBox="0 0 ${W} ${H}">${g}</svg>`;
+}
+// servizio a cui appartengono i consumi di un'unità (quello con più bollette in kWh / smc)
+function servDi(u){ const n={}; S.list.forEach(b=>{ const c=consumo(b); if(c&&c.u===u) n[b.servizio]=(n[b.servizio]||0)+1; });
+  return Object.keys(n).sort((a,b)=>n[b]-n[a])[0] || (u==='kWh'?'Luce':'GAS'); }
+function openTrend(s, modo){ S.trS=s; if(modo) S.trM=modo; renderTrend(); openSheet('sheetTrend'); }
 function renderTrend(){
   const s=S.trS, inf=sInfo(s), mine=S.list.filter(b=>b.servizio===s);
   $('trTitle').textContent=inf.ic+' '+s;
   // prezzo unitario: solo per i servizi con consumi registrati (luce in kWh, gas in smc)
   const uni = mine.map(b=>({b,c:consumo(b)})).filter(o=>o.c&&o.c.q>0&&o.b.importo>0);
   const unita = uni.length>=2 ? uni[0].c.u : '';
+  const cons = mine.map(b=>({b,c:consumo(b)})).filter(o=>o.c&&o.c.q>0), uc = cons[0]?.c.u || '';
   if(S.trM==='unit' && !unita) S.trM='anni';
-  $('trTabs').innerHTML=[['anni','Per anno'],['bollette','Per bolletta']].concat(unita?[['unit','€/'+unita]]:[])
+  if(S.trM==='cons' && !uc) S.trM='anni';
+  $('trTabs').innerHTML=[['anni','Per anno'],['bollette','Per bolletta']].concat(uc?[['cons','Consumi']]:[],unita?[['unit','€/'+unita]]:[])
     .map(([k,t])=>`<button data-tm="${k}" class="${k===S.trM?'on':''}">${t}</button>`).join('');
   $('trNota').hidden = S.trM!=='unit';
   if(S.trM==='unit'){ renderUnit(uni.filter(o=>o.c.u===unita), unita, inf); return; }
+  if(S.trM==='cons'){ renderCons(cons.filter(o=>o.c.u===uc), uc, inf); return; }
   const T=totals(), ys=years().filter(y=>T[y]&&T[y][s]!=null);
   const tot=mine.reduce((a,b)=>a+b.importo,0), last=ys[ys.length-1], prev=T[last-1]&&T[last-1][s];
   const bl0=mine.filter(b=>b.importo), ult=bl0.slice().sort((a,b)=>when(a)<when(b)?1:-1)[0];
@@ -638,6 +668,26 @@ function renderUnit(uni, u, inf){
   $('trList').innerHTML=`<table class="unit"><tr><th>Bolletta</th><th>Consumo</th><th>Importo</th><th>€/${u}</th></tr>`+uni.slice().reverse().map(o=>
     `<tr data-row="${o.b.row}"><td>${fd(when(o.b),{day:'2-digit',month:'short',year:'2-digit'})}</td><td>${Math.round(o.c.q).toLocaleString('it-IT')} ${u}</td><td>${eur(o.b.importo)}</td><td><b>${f3(o.b.importo/o.c.q)}</b></td></tr>`).join('')+'</table>';
   $('trNota').innerHTML=`<b>Come si calcola:</b> importo della bolletta ÷ consumo fatturato (campo "Consumo", es. ${u==='kWh'?'"320 kWh"':'"25 smc"'}). È un costo medio tutto compreso: oltre al prezzo dell'${u==='kWh'?'energia':'gas'} contiene quota fissa, trasporto, oneri e imposte. Per questo sale quando consumi poco${u==='smc'?' (il gas d\'estate)':''}: la parte fissa si divide su meno ${u}. Le medie sono pesate (totale € ÷ totale ${u}). Escluse le bollette senza consumo, a zero o di rimborso.`;
+}
+// Consumi bolletta per bolletta (colonne) + totale per anno di competenza
+function renderCons(l, u, inf){
+  l.sort((a,b)=>when(a.b)<when(b.b)?-1:when(a.b)>when(b.b)?1:0);
+  const fq = v => Math.round(v).toLocaleString('it-IT')+' '+u;
+  const da12=new Date(); da12.setFullYear(da12.getFullYear()-1); const lim=da12.toISOString().slice(0,10);
+  const A={}; l.forEach(o=>{ A[o.b.anno]=(A[o.b.anno]||0)+o.c.q; });
+  const ys=Object.keys(A).map(Number).sort((a,b)=>a-b), anno=new Date().getFullYear(), pieni=ys.filter(y=>y<anno);
+  const last=l[l.length-1];
+  $('trKpi').innerHTML=`<div><span>Ultima bolletta</span><b>${last?fq(last.c.q):'—'}</b></div>
+    <div><span>Ultimi 12 mesi</span><b>${fq(l.filter(o=>when(o.b)>=lim).reduce((t,o)=>t+o.c.q,0))}</b></div>
+    <div><span>Media annua</span><b>${pieni.length?fq(pieni.reduce((t,y)=>t+A[y],0)/pieni.length):'—'}</b></div>`;
+  $('trChart').innerHTML=barChart(l.map(o=>({l:fd(when(o.b),{month:'short',year:'2-digit'}),v:o.c.q})), inf.c, v=>Math.round(v).toLocaleString('it-IT'));
+  $('trListH').textContent='Anno per anno';
+  $('trList').classList.remove('list');
+  $('trList').innerHTML=`<table><tr><th>Anno</th><th>Bollette</th><th>Consumo</th><th>Var.</th></tr>`+ys.slice().reverse().map(y=>{
+    const v=A[y], p=A[y-1], n=l.filter(o=>o.b.anno===y).length;
+    return `<tr data-year-list="${y}"><td>${y}${y===anno?'*':''}</td><td>${n}</td><td><b>${fq(v)}</b></td><td>${p&&y<anno?`<span class="${v>p?'neg':'pos'}">${pct((v-p)/p*100)}</span>`:'—'}</td></tr>`;}).join('')+'</table>';
+  $('trNota').hidden=false;
+  $('trNota').innerHTML=`Ogni colonna è una bolletta, alla sua data di scadenza; la più recente è piena. La linea tratteggiata è la media. Le bollette coprono periodi diversi (es. ${u==='smc'?'4 mesi per il gas':'2 mesi per la luce'}), quindi confronta soprattutto lo stesso periodo negli anni.${ys.includes(anno)?' * anno in corso, ancora incompleto.':''}`;
 }
 $('trTabs').onclick=e=>{ const b=e.target.closest('[data-tm]'); if(b){ S.trM=b.dataset.tm; renderTrend(); } };
 $('trGo').onclick=()=>{ closeSheets(); S.lServ=S.trS; S.lQ=''; $('lQ').value=''; go('list'); };
@@ -898,6 +948,8 @@ document.addEventListener('click',e=>{
     openSheet('sheetDet'); return; }
   const rc=e.target.closest('[data-ric]');
   if(rc){ const r=S.ric.find(x=>x.id===rc.dataset.ric); if(r) openRic(r,null); return; }
+  const cs=e.target.closest('[data-cons]');
+  if(cs){ openTrend(cs.dataset.cons,'cons'); return; }
   const tr=e.target.closest('[data-trend]');
   if(tr){ openTrend(tr.dataset.trend); return; }
   const yl=e.target.closest('[data-year-list]');
