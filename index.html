@@ -116,6 +116,37 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
 .scan .spin{width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .scannote{font-size:12px;color:var(--warn);text-align:center;margin:6px 4px 0}
+/* elenco: filtri servizio, ricerca, numero pratica */
+.search{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;padding:0 12px;box-shadow:var(--shadow);margin-bottom:10px}
+.search svg{width:18px;height:18px;color:var(--muted);flex:none}
+.search input{flex:1;border:0;background:none;font-size:16px;padding:12px 0;color:var(--ink);outline:none;min-width:0;font-family:inherit}
+.search button{border:0;background:var(--line);color:var(--muted);width:22px;height:22px;border-radius:50%;font-size:13px;line-height:1;cursor:pointer;flex:none}
+.seg{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 -16px 12px;padding:2px 16px 4px}
+.seg::-webkit-scrollbar{display:none}
+.sg{flex:none;display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:8px 12px 8px 9px;color:var(--ink);cursor:pointer;font:inherit;text-align:left}
+.sg .e{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:16px;background:var(--bg)}
+.sg b{display:block;font-size:14px;font-weight:650;line-height:1.15}
+.sg small{display:block;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sg.on{border-color:var(--c,var(--brand));background:color-mix(in srgb,var(--c,var(--brand)) 12%,var(--card))}
+.sg.on .e{background:var(--c,var(--brand));color:#fff}
+.prat{display:inline-flex;align-items:center;gap:3px;margin-top:3px;font-size:11.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:1px 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prat i{font-style:normal;color:var(--muted);font-family:inherit}
+mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
+.yr{font-size:11px;font-weight:650;color:var(--muted);margin:12px 0 0;text-transform:uppercase;letter-spacing:.05em}
+/* storico: righe cliccabili e dettaglio servizio */
+#matrix tr[data-trend] td:first-child{color:var(--brand);font-weight:600}
+#matrix tr[data-trend]{cursor:pointer}
+.legend span{cursor:pointer}
+.tabs{display:flex;background:var(--card);border-radius:12px;padding:3px;box-shadow:var(--shadow);margin:4px 0 10px}
+.tabs button{flex:1;border:0;background:none;padding:8px;border-radius:9px;font:inherit;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.tabs button.on{background:var(--brand);color:#fff}
+.lc{width:100%;height:auto;display:block;overflow:visible}
+.lc text{font-family:inherit;fill:var(--muted)}
+.lc .vl{fill:var(--ink);font-weight:650}
+.kpi{display:flex;gap:8px;margin-bottom:10px}
+.kpi div{flex:1;background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow)}
+.kpi span{display:block;font-size:11px;color:var(--muted)}
+.kpi b{font-size:16px;font-variant-numeric:tabular-nums}
 /* accesso */
 #login{position:fixed;inset:0;z-index:60;background:var(--bg);padding:calc(var(--safe-t) + 12vh) 22px 24px;overflow:auto}
 #login .in{max-width:420px;margin:0 auto}
@@ -166,8 +197,10 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
 <!-- BOLLETTE: elenco filtrabile -->
 <section class="view" id="v-list">
   <h1>Elenco</h1>
-  <div class="monthsw"><button id="lPrev" aria-label="Anno precedente">‹</button><span id="lLbl" class="num"></span><button id="lNext" aria-label="Anno successivo">›</button></div>
-  <div class="chips" id="lChips"></div>
+  <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+    <input id="lQ" type="text" placeholder="Cerca n. pratica, fornitore, causale" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button id="lQx" type="button" aria-label="Cancella" hidden>✕</button></div>
+  <div class="monthsw" id="lYear"><button id="lPrev" aria-label="Anno precedente">‹</button><span id="lLbl" class="num"></span><button id="lNext" aria-label="Anno successivo">›</button></div>
+  <div class="seg" id="lChips"></div>
   <div class="totline"><span id="lCount"></span><b class="num" id="lTot"></b></div>
   <div class="card list" id="billList"></div>
 </section>
@@ -183,7 +216,7 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
   <div class="card tblwrap"><table id="matrix"></table></div>
   <h2>Consumi fatturati</h2>
   <div class="card tblwrap"><table id="consumi"></table></div>
-  <p class="sync">Ogni bolletta conta nel suo anno di competenza (campo "Anno"). Sotto ogni cifra: variazione rispetto all'anno prima.</p>
+  <p class="sync">Tocca un servizio (nella tabella o nella legenda) per vederne l'andamento. Ogni bolletta conta nel suo anno di competenza (campo "Anno"); sotto ogni cifra la variazione sull'anno prima.</p>
 </section>
 
 <!-- IMPOSTAZIONI -->
@@ -247,6 +280,21 @@ td small{display:block;font-size:11px;color:var(--muted);font-weight:500}
   </div>
 </div>
 
+<!-- SHEET: andamento di un servizio -->
+<div id="sheetTrend">
+  <div class="sheet-bg" data-close></div>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div id="trTitle" style="text-align:center;font-weight:650;font-size:18px"></div>
+    <div class="tabs" id="trTabs"><button data-tm="anni" class="on">Per anno</button><button data-tm="bollette">Per bolletta</button></div>
+    <div class="kpi" id="trKpi"></div>
+    <div class="card"><div id="trChart"></div></div>
+    <h2 id="trListH"></h2>
+    <div class="card" id="trList"></div>
+    <button class="btn ghost" id="trGo">Vedi le bollette nell'elenco</button>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -257,7 +305,7 @@ const LS = {
   get:(k,d)=>{try{const v=localStorage.getItem('bol_'+k);return v?JSON.parse(v):d}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem('bol_'+k,JSON.stringify(v))}catch(e){}}
 };
-const S = { user:null, list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: (a=>typeof a==='string'?{prov:a?'claude':'gemini',key:a}:a)(LS.get('ai',{prov:'gemini',key:''})), serv:'', edit:null, det:null };
+const S = { user:null, lQ:'', trS:'', trM:'anni', list:[], anno:null, lAnno:null, lServ:'', queue: LS.get('queue',[]), ai: (a=>typeof a==='string'?{prov:a?'claude':'gemini',key:a}:a)(LS.get('ai',{prov:'gemini',key:''})), serv:'', edit:null, det:null };
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -370,26 +418,41 @@ function renderHome(){
   $('lastList').innerHTML = billRows(S.list.slice(0,6)) || '<div class="empty">Ancora nessuna bolletta</div>';
 }
 
-function billRows(list){
+const hl = (t,q) => { t=esc(t); if(!q) return t; const i=t.toLowerCase().indexOf(esc(q).toLowerCase()); return i<0?t:t.slice(0,i)+'<mark>'+t.slice(i,i+esc(q).length)+'</mark>'+t.slice(i+esc(q).length); };
+function billRows(list, q=''){
   return (list||[]).map(b=>`<div class="it" data-row="${b.row}">
     <div class="ic">${sInfo(b.servizio).ic}</div>
-    <div class="mid"><div class="t">${esc(b.fonte||b.servizio)}</div>
-    <div class="s">${esc(b.causale && b.causale!==b.fonte ? b.causale : b.servizio)}</div></div>
+    <div class="mid"><div class="t">${hl(b.fonte||b.servizio,q)}</div>
+    <div class="s">${hl(b.causale && b.causale!==b.fonte ? b.causale : b.servizio,q)}</div>
+    ${b.numero?`<span class="prat"><i>N.</i>${hl(b.numero,q)}</span>`:''}</div>
     <div class="a num">${eur(b.importo)}<small>${b.scadenza?'scad. '+fd(b.scadenza,{day:'numeric',month:'short',year:'2-digit'}):'senza scadenza'}${daControllare(b)?' · <span class="flag">da pagare?</span>':''}</small></div></div>`).join('');
 }
 
 function renderList(){
-  const ys=years(), a=S.lAnno;
+  const ys=years(), a=S.lAnno, q=S.lQ.trim().toLowerCase();
   $('lLbl').textContent=a; $('lPrev').disabled = !ys.length || a<=ys[0]; $('lNext').disabled = !ys.length || a>=ys[ys.length-1];
-  const inYear=S.list.filter(b=>b.anno===a);
-  const servs=[...new Set(inYear.map(b=>b.servizio))].sort();
+  $('lYear').style.display = q?'none':''; $('lQx').hidden = !q;
+  // con una ricerca si cerca in tutti gli anni (n. pratica, fornitore, causale, consumo)
+  const base = q ? S.list.filter(b=>[b.numero,b.fonte,b.causale,b.dettagli,b.modalita].some(v=>String(v||'').toLowerCase().includes(q)))
+                 : S.list.filter(b=>b.anno===a);
+  const per={}; base.forEach(b=>{ (per[b.servizio] ||= {n:0,t:0}); per[b.servizio].n++; per[b.servizio].t+=b.importo; });
+  const servs=Object.keys(per).sort((x,y)=>per[y].t-per[x].t);
   if(S.lServ && !servs.includes(S.lServ)) S.lServ='';
-  $('lChips').innerHTML = `<button class="chip ${!S.lServ?'on':''}" data-ls="">Tutti</button>`+servs.map(s=>`<button class="chip ${s===S.lServ?'on':''}" data-ls="${esc(s)}">${sInfo(s).ic} ${esc(s)}</button>`).join('');
-  const l=inYear.filter(b=>!S.lServ||b.servizio===S.lServ);
-  $('lCount').textContent = l.length+(l.length===1?' bolletta':' bollette');
+  const tot=base.reduce((s,b)=>s+b.importo,0);
+  const sg=(key,ic,name,n,t,c)=>`<button class="sg ${key===S.lServ?'on':''}" data-ls="${esc(key)}"${c?` style="--c:${c}"`:''}><span class="e">${ic}</span><span><b>${esc(name)}</b><small>${n} · ${eur0(t)}</small></span></button>`;
+  $('lChips').innerHTML = sg('','🧾','Tutti',base.length,tot,'') + servs.map(s=>sg(s,sInfo(s).ic,s,per[s].n,per[s].t,sInfo(s).c)).join('');
+  const l=base.filter(b=>!S.lServ||b.servizio===S.lServ);
+  $('lCount').textContent = l.length+(l.length===1?' bolletta':' bollette')+(q?(l.length===1?' trovata':' trovate')+' in tutti gli anni':'');
   $('lTot').textContent = eur(l.reduce((s,b)=>s+b.importo,0));
-  $('billList').innerHTML = billRows(l) || '<div class="empty">Nessuna bolletta</div>';
+  let h;
+  if(q){ // risultati raggruppati per anno
+    const ay=[...new Set(l.map(b=>b.anno))].sort((x,y)=>y-x);
+    h = ay.map(y=>`<div class="yr">${y}</div>`+billRows(l.filter(b=>b.anno===y),S.lQ.trim())).join('');
+  } else h = billRows(l);
+  $('billList').innerHTML = h || `<div class="empty">${q?'Nessuna bolletta trovata':'Nessuna bolletta'}</div>`;
 }
+$('lQ').oninput=e=>{ S.lQ=e.target.value; renderList(); };
+$('lQx').onclick=()=>{ S.lQ=''; $('lQ').value=''; renderList(); $('lQ').focus(); };
 
 function consumo(b){
   const m=String(b.dettagli||'').match(/(-?[\d.,]+)\s*(kwh|smc)/i); if(!m) return null;
@@ -403,13 +466,13 @@ function renderStorico(){
     <div class="stack" style="height:${sum(T[y])/max*78}%">${sv.filter(s=>T[y][s]).map(s=>`<i style="flex:${T[y][s]};background:${sInfo(s).c}" title="${esc(s)} ${eur(T[y][s])}"></i>`).join('')}</div>
     <div class="y">${y}</div></div>`).join('');
   $('chart').querySelectorAll('.stack').forEach(st=>st.style.display='flex');
-  $('legend').innerHTML = sv.map(s=>`<span><i style="background:${sInfo(s).c}"></i>${esc(s)}</span>`).join('');
+  $('legend').innerHTML = sv.map(s=>`<span data-trend="${esc(s)}"><i style="background:${sInfo(s).c}"></i>${esc(s)}</span>`).join('');
   // matrice servizi × anni: dal più recente (anno in corso) al più vecchio, con la variazione % sull'anno prima
   const top=Math.max(new Date().getFullYear(), ...ys), yd=[]; for(let y=top; y>=(ys[0]??top); y--) yd.push(y);
   const vs=(v,p)=> v&&p ? `<small class="${v>p?'neg':'pos'}">${pct((v-p)/p*100)}</small>` : '';
   let h='<tr><th>Servizio</th>'+yd.map(y=>`<th>${y}</th>`).join('')+'</tr>';
   sv.forEach(s=>{
-    h+=`<tr><td>${sInfo(s).ic} ${esc(s)}</td>`+yd.map(y=>{ const v=(T[y]||{})[s]||0, p=(T[y-1]||{})[s]||0; return `<td>${v?eur0(v):'—'}${vs(v,p)}</td>`; }).join('')+'</tr>';
+    h+=`<tr data-trend="${esc(s)}"><td>${sInfo(s).ic} ${esc(s)} ›</td>`+yd.map(y=>{ const v=(T[y]||{})[s]||0, p=(T[y-1]||{})[s]||0; return `<td>${v?eur0(v):'—'}${vs(v,p)}</td>`; }).join('')+'</tr>';
   });
   h+='<tr class="tot"><td>Totale</td>'+yd.map(y=>{ const v=sum(T[y]), p=sum(T[y-1]); return `<td>${v?eur0(v):'—'}${vs(v,p)}</td>`; }).join('')+'</tr>';
   $('matrix').innerHTML=h;
@@ -421,6 +484,63 @@ function renderStorico(){
     c+=`<tr><td>${lbl}</td>`+yd.map(y=>{const v=C[u][y]; return `<td>${v?Math.round(v.q).toLocaleString('it-IT')+' '+u+(v.e?`<small>${(v.e/v.q).toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})} ${unit}</small>`:''):'—'}</td>`}).join('')+'</tr>'; });
   $('consumi').innerHTML = Object.keys(C).length? c : '<tr><td class="empty">Nessun consumo registrato (campo Consumo)</td></tr>';
 }
+
+/* ================== Andamento di un servizio ================== */
+function lineChart(pts, color){ // pts: [{l:etichetta, v:valore}]
+  const W=340,H=210,L=8,Rr=8,T=26,B=30, n=pts.length;
+  if(!n) return '<div class="empty">Nessun dato</div>';
+  const vs=pts.map(p=>p.v), max=Math.max(...vs,0), min=Math.min(...vs,0), span=(max-min)||1;
+  const x=i=> n===1? W/2 : L+12+(W-L-Rr-24)*i/(n-1), y=v=> T+(H-T-B)*(1-(v-min)/span);
+  const path=pts.map((p,i)=>(i?'L':'M')+x(i).toFixed(1)+' '+y(p.v).toFixed(1)).join(' ');
+  const area=path+` L${x(n-1).toFixed(1)} ${y(min)} L${x(0).toFixed(1)} ${y(min)} Z`;
+  const media=vs.reduce((a,b)=>a+b,0)/n;
+  const showV = n<=10, step=Math.ceil(n/6);  // con tante bollette: valori solo su minimo, massimo e ultimo
+  const iMax=vs.indexOf(Math.max(...vs)), iMin=vs.indexOf(Math.min(...vs));
+  const lab = i => n<=10 || (i%step===0 && (n-1-i)>=step*0.9) || i===n-1;
+  let g=`<line x1="${L}" x2="${W-Rr}" y1="${y(media)}" y2="${y(media)}" stroke="var(--muted)" stroke-dasharray="4 4" stroke-width="1" opacity=".6"/>
+    <path d="${area}" fill="${color}" opacity=".12"/><path d="${path}" fill="none" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  pts.forEach((p,i)=>{
+    g+=`<circle cx="${x(i)}" cy="${y(p.v)}" r="${n>20?2.5:4}" fill="var(--card)" stroke="${color}" stroke-width="2"><title>${esc(p.l)}: ${eur(p.v)}</title></circle>`;
+    if(showV || i===iMax || i===iMin || i===n-1) g+=`<text class="vl" x="${x(i)}" y="${i===iMin&&!showV&&i!==n-1?y(p.v)+16:y(p.v)-9}" font-size="10.5" text-anchor="${x(i)>W-30?'end':x(i)<30?'start':'middle'}">${eur0(p.v)}</text>`;
+    if(lab(i)) g+=`<text x="${x(i)}" y="${H-10}" font-size="10.5" text-anchor="middle">${esc(p.l)}</text>`;
+  });
+  return `<svg class="lc" viewBox="0 0 ${W} ${H}">${g}</svg>`;
+}
+function openTrend(s){ S.trS=s; renderTrend(); openSheet('sheetTrend'); }
+function renderTrend(){
+  const s=S.trS, inf=sInfo(s), mine=S.list.filter(b=>b.servizio===s);
+  $('trTitle').textContent=inf.ic+' '+s;
+  document.querySelectorAll('#trTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tm===S.trM));
+  const T=totals(), ys=years().filter(y=>T[y]&&T[y][s]!=null);
+  const tot=mine.reduce((a,b)=>a+b.importo,0), last=ys[ys.length-1], prev=T[last-1]&&T[last-1][s];
+  const bl0=mine.filter(b=>b.importo), ult=bl0.slice().sort((a,b)=>when(a)<when(b)?1:-1)[0];
+  $('trKpi').innerHTML = S.trM==='anni'
+   ? `<div><span>Totale ${ys[0]??''}–${last??''}</span><b>${eur0(tot)}</b></div>
+    <div><span>Media annua</span><b>${eur0(ys.length?tot/ys.length:0)}</b></div>
+    <div><span>${last??''} vs ${last?last-1:''}</span><b class="${prev?(T[last][s]>prev?'neg':'pos'):''}">${prev?pct((T[last][s]-prev)/prev*100):'—'}</b></div>`
+   : `<div><span>Bollette</span><b>${bl0.length}</b></div>
+    <div><span>Media a bolletta</span><b>${eur0(bl0.length?tot/bl0.length:0)}</b></div>
+    <div><span>Ultima</span><b>${ult?eur0(ult.importo):'—'}</b></div>`;
+  if(S.trM==='anni'){
+    const pts=ys.map(y=>({l:String(y),v:T[y][s]}));
+    $('trChart').innerHTML=lineChart(pts,inf.c);
+    $('trListH').textContent='Anno per anno';
+    $('trList').innerHTML=`<table><tr><th>Anno</th><th>Bollette</th><th>Totale</th><th>Var.</th></tr>`+ys.slice().reverse().map(y=>{
+      const v=T[y][s], p=T[y-1]&&T[y-1][s], n=mine.filter(b=>b.anno===y).length;
+      return `<tr data-year-list="${y}"><td>${y}</td><td>${n}</td><td><b>${eur(v)}</b></td><td>${p?`<span class="${v>p?'neg':'pos'}">${pct((v-p)/p*100)}</span>`:'—'}</td></tr>`;}).join('')+'</table>';
+  } else {
+    const bl=mine.filter(b=>b.importo).sort((a,b)=>when(a)<when(b)?-1:when(a)>when(b)?1:0);
+    const pts=bl.map(b=>({l:fd(when(b),{month:'short',year:'2-digit'}),v:b.importo}));
+    $('trChart').innerHTML=lineChart(pts,inf.c);
+    $('trListH').textContent='Ultime bollette';
+    $('trList').classList.add('list');
+    $('trList').innerHTML=billRows(bl.slice().reverse().slice(0,24));
+    return;
+  }
+  $('trList').classList.remove('list');
+}
+$('trTabs').onclick=e=>{ const b=e.target.closest('[data-tm]'); if(b){ S.trM=b.dataset.tm; renderTrend(); } };
+$('trGo').onclick=()=>{ closeSheets(); S.lServ=S.trS; S.lQ=''; $('lQ').value=''; go('list'); };
 
 /* ================== Form nuova / modifica ================== */
 function fillLists(){
@@ -571,7 +691,7 @@ $('fSave').onclick=async()=>{
 /* dettaglio */
 document.addEventListener('click',e=>{
   const row=e.target.closest('[data-row]');
-  if(row){ const b=S.list.find(x=>x.row===row.dataset.row); if(!b) return; S.det=b;
+  if(row){ const b=S.list.find(x=>x.row===row.dataset.row); if(!b) return; S.det=b; closeSheets();
     const c=consumo(b);
     $('detBody').innerHTML=`<div style="text-align:center;margin:6px 0 14px"><div style="font-size:40px">${sInfo(b.servizio).ic}</div>
       <div class="num" style="font-size:34px;font-weight:700">${eur(b.importo)}</div><div style="color:var(--muted)">${esc(b.fonte)}</div></div>
@@ -586,8 +706,12 @@ document.addEventListener('click',e=>{
         <div class="it"><div class="mid s">Anno di competenza</div><div class="v">${b.anno}</div></div></div>`;
     $('detPaid').hidden = !!b.pagata;
     openSheet('sheetDet'); return; }
+  const tr=e.target.closest('[data-trend]');
+  if(tr){ openTrend(tr.dataset.trend); return; }
+  const yl=e.target.closest('[data-year-list]');
+  if(yl){ closeSheets(); S.lServ=S.trS; S.lAnno=Number(yl.dataset.yearList); S.lQ=''; $('lQ').value=''; go('list'); return; }
   const sv=e.target.closest('[data-serv]');
-  if(sv){ S.lAnno=S.anno; S.lServ=sv.dataset.serv; go('list'); return; }
+  if(sv){ S.lAnno=S.anno; S.lServ=sv.dataset.serv; S.lQ=''; $('lQ').value=''; go('list'); return; }
   const yc=e.target.closest('[data-year]');
   if(yc){ S.anno=Number(yc.dataset.year); renderAll(); go('home'); return; }
   const ls=e.target.closest('[data-ls]');
