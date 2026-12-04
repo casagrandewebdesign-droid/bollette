@@ -147,6 +147,8 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 .kpi div{flex:1;background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:var(--shadow)}
 .kpi span{display:block;font-size:11px;color:var(--muted)}
 .kpi b{font-size:16px;font-variant-numeric:tabular-nums}
+/* pulsante chiudi dei pannelli: resta visibile anche scorrendo */
+.xbtn{position:sticky;top:0;float:right;margin:0 -4px -34px 0;width:34px;height:34px;border-radius:50%;border:0;background:var(--card);color:var(--muted);font-size:16px;line-height:1;box-shadow:var(--shadow);cursor:pointer;z-index:3}
 /* accesso */
 #login{position:fixed;inset:0;z-index:60;background:var(--bg);padding:calc(var(--safe-t) + 12vh) 22px 24px;overflow:auto}
 #login .in{max-width:420px;margin:0 auto}
@@ -249,6 +251,7 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 <div id="sheetAdd">
   <div class="sheet-bg" data-close></div>
   <div class="sheet">
+    <button class="xbtn" type="button" data-close aria-label="Chiudi">✕</button>
     <div class="grab"></div>
     <div style="text-align:center;font-weight:650" id="fTitle">Nuova bolletta</div>
     <button class="scan" type="button" id="fScan">📷 Compila da foto o PDF</button>
@@ -272,6 +275,7 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 <div id="sheetDet">
   <div class="sheet-bg" data-close></div>
   <div class="sheet">
+    <button class="xbtn" type="button" data-close aria-label="Chiudi">✕</button>
     <div class="grab"></div>
     <div id="detBody"></div>
     <button class="btn ok" id="detPaid">Segna pagata oggi</button>
@@ -284,6 +288,7 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 <div id="sheetTrend">
   <div class="sheet-bg" data-close></div>
   <div class="sheet">
+    <button class="xbtn" type="button" data-close aria-label="Chiudi">✕</button>
     <div class="grab"></div>
     <div id="trTitle" style="text-align:center;font-weight:650;font-size:18px"></div>
     <div class="tabs" id="trTabs"><button data-tm="anni" class="on">Per anno</button><button data-tm="bollette">Per bolletta</button></div>
